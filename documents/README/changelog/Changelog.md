@@ -6,6 +6,12 @@
 ![GitHub forks](https://img.shields.io/github/forks/Sleeper85/esphome-yambms)
 ![GitHub watchers](https://img.shields.io/github/watchers/Sleeper85/esphome-yambms)
 
+* YamBMS dev :
+  * New `Auto Heating` function : switches a heater per battery from the main node, to pre-heat the pack before the charge start, or to keep it warm while it charges, discharges or all the time. The heater is a pad on a heater node or any ESPHome switch, e.g. the heater of the BMS ; the charge start hour can be written by HA, e.g. from the solar forecast. Off by default, see [documentation](../YamBMS_Auto_Heating.md)
+  * New heater node for a multi-node setup : `heater_node_modbus_server.yaml` and `heater_pad.yaml` make an ESP32 relay board a Modbus RTU server (address `151-159`) with up to 16 pads, each with an `Auto` / `Enabled` / `Disabled` select ; a watchdog switches the pads in `Auto` off when the main node stops polling
+  * New board : ESP32 4-relay board, `board_ESP32_Relay-Board-4CH.yaml`
+  * Basen RS485 : the `heating` switch can be written over RS485 Modbus, BMS register `36`
+
 * YamBMS 1.8.3 :
   * New `Pylontech` BMS packages (RS232 console), with the [esphome-pylontech](https://github.com/Dackara/esphome-pylontech) component : `bms_sensors_Pylontech_RS232_top.yaml` is included once per console and polls the whole rack, `bms_combine_Pylontech_RS232_module.yaml` once per module, each module being its own YamBMS BMS. The cell OVP, cell UVP and balance trigger voltage are not reported by the console : they default to 3.60 V, 2.97 V and 0.030 V and can be changed with the `pylontech_cell_ovp`, `pylontech_cell_uvp` and `pylontech_balance_trigger_voltage` vars, see the [LP](../../../examples/single-node/LP_BMS_example_Pylontech_RS232.yaml) and [RP](../../../examples/single-node/RP_BMS_example_Pylontech_RS232.yaml) examples
   * CANBUS 2.8.0 : New `EG4` CAN protocol : the `LuxPower` frames, `EG4-LL` in `0x35E`, and the per-pack answer to the EG4 inverter's `0x405` request, with the new `canbus_reported_packs` var to choose the BMS a bus answers for, see [documentation](../YamBMS_functions.md#eg4-per-pack-data-can-protocol-eg4)

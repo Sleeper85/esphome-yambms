@@ -1,0 +1,245 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Auto Heating: global part (master switch, global settings, charge start).
+# Each heated pack adds bms_options_auto_heating_pad.yaml or
+# bms_options_auto_heating_switch.yaml. See documents/README/YamBMS_Auto_Heating.md
+#
+# Charge start: HA (or anything else) writes "Heating charge start hour" once a
+# day, e.g. from the solar forecast: 0-23 = the hour the charge period starts,
+# -1 = no charge expected today (no pre-heating). If it was not written today,
+# "Heating fallback hour" is used instead. Writing it (and midnight) also
+# re-arms pre-heating of packs that are Done.
+
+globals:
+  # Date (yyyymmdd) of the last write of "Heating charge start hour", 0 = never
+  - id: yambms${yambms_id}_var_heat_written_day
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+  # Date (yyyymmdd) seen in the last cycle, to detect midnight
+  - id: yambms${yambms_id}_var_heat_last_day
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+  # Incremented at midnight and on every charge start write; packs reset Done -> Idle when it changes
+  - id: yambms${yambms_id}_var_heat_reset_gen
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  # Valid local time available
+  - id: yambms${yambms_id}_var_heat_time_valid
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # Today's date (yyyymmdd), 0 without valid time
+  - id: yambms${yambms_id}_var_heat_today
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  # Today's charge start (epoch s), 0 = none (no charge today or no time)
+  - id: yambms${yambms_id}_var_heat_charge_start
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+switch:
+  - platform: template
+    name: "Auto Heating"
+    id: yambms${yambms_id}_switch_auto_heating
+    device_id: yambms_yambms${yambms_id}
+    restore_mode: RESTORE_DEFAULT_OFF
+    optimistic: true
+    entity_category: config
+    icon: mdi:radiator
+
+number:
+  # Written by HA once a day (and when the forecast changes). -1 = no charge today.
+  - platform: template
+    name: "Heating charge start hour"
+    id: yambms${yambms_id}_heating_charge_start_hour
+    device_id: yambms_yambms${yambms_id}
+    step: 1
+    min_value: -1
+    max_value: 23
+    restore_value: true
+    mode: box
+    initial_value: 10
+    unit_of_measurement: 'h'
+    icon: mdi:battery-clock-outline
+    optimistic: true
+    entity_category: config
+    set_action:
+      - lambda: |-
+          auto t = id(my_time).now();
+          id(yambms${yambms_id}_var_heat_written_day) =
+              t.is_valid() ? (uint32_t) (t.year * 10000 + t.month * 100 + t.day_of_month) : 0;
+          id(yambms${yambms_id}_var_heat_reset_gen) += 1;
+          ESP_LOGI("auto_heating", "Charge start hour set to %d", (int) x);
+  - platform: template
+    name: "Heating fallback hour"
+    id: yambms${yambms_id}_heating_fallback_hour
+    device_id: yambms_yambms${yambms_id}
+    step: 1
+    min_value: 0
+    max_value: 23
+    restore_value: true
+    mode: box
+    initial_value: 10
+    unit_of_measurement: 'h'
+    icon: mdi:battery-clock-outline
+    optimistic: true
+    entity_category: config
+  - platform: template
+    name: "Heating start margin"
+    id: yambms${yambms_id}_heating_start_margin
+    device_id: yambms_yambms${yambms_id}
+    step: 5
+    min_value: 0
+    max_value: 120
+    restore_value: true
+    mode: "${yambms_input_number_mode}"
+    initial_value: 30
+    unit_of_measurement: 'min'
+    icon: mdi:timer-outline
+    optimistic: true
+    entity_category: config
+  - platform: template
+    name: "Heating max duration"
+    id: yambms${yambms_id}_heating_max_duration
+    device_id: yambms_yambms${yambms_id}
+    step: 0.5
+    min_value: 0.5
+    max_value: 8
+    restore_value: true
+    mode: "${yambms_input_number_mode}"
+    initial_value: 4
+    unit_of_measurement: 'h'
+    icon: mdi:timer-cog-outline
+    optimistic: true
+    entity_category: config
+  # No heating from the battery below this SoC (does not apply while the pack charges)
+  - platform: template
+    name: "Heating min SoC"
+    id: yambms${yambms_id}_heating_min_soc
+    device_id: yambms_yambms${yambms_id}
+    step: 1
+    min_value: 0
+    max_value: 100
+    restore_value: true
+    mode: "${yambms_input_number_mode}"
+    initial_value: 20
+    unit_of_measurement: '%'
+    icon: mdi:battery-heart-variant
+    optimistic: true
+    entity_category: config
+  # Pack current above +threshold = charging, below -threshold = discharging
+  - platform: template
+    name: "Heating current threshold"
+    id: yambms${yambms_id}_heating_current_threshold
+    device_id: yambms_yambms${yambms_id}
+    step: 0.1
+    min_value: 0.1
+    max_value: 20
+    restore_value: true
+    mode: box
+    initial_value: 1
+    unit_of_measurement: 'A'
+    icon: mdi:current-dc
+    optimistic: true
+    entity_category: config
+
+text_sensor:
+  # Today's charge start, empty if there is none
+  - platform: template
+    name: "Heating charge start"
+    id: yambms${yambms_id}_heating_charge_start
+    device_id: yambms_yambms${yambms_id}
+    device_class: timestamp
+    update_interval: never
+    icon: mdi:battery-clock-outline
+  # Where the charge start comes from: HA (written today), Fallback, No charge today, No time
+  - platform: template
+    name: "Heating charge start source"
+    id: yambms${yambms_id}_heating_charge_start_source
+    device_id: yambms_yambms${yambms_id}
+    update_interval: never
+    icon: mdi:information-outline
+    entity_category: diagnostic
+
+interval:
+  - interval: ${yambms_update_interval}
+    then:
+      - lambda: |-
+          auto t = id(my_time).now();
+          uint32_t charge_start = 0;
+          std::string source;
+
+          if (!t.is_valid())
+          {
+            id(yambms${yambms_id}_var_heat_time_valid) = false;
+            id(yambms${yambms_id}_var_heat_today) = 0;
+            source = "No time";
+          }
+          else
+          {
+            const uint32_t today = (uint32_t) (t.year * 10000 + t.month * 100 + t.day_of_month);
+            id(yambms${yambms_id}_var_heat_time_valid) = true;
+            id(yambms${yambms_id}_var_heat_today) = today;
+
+            // Midnight: re-arm pre-heating
+            if (today != id(yambms${yambms_id}_var_heat_last_day))
+            {
+              if (id(yambms${yambms_id}_var_heat_last_day) != 0)
+                id(yambms${yambms_id}_var_heat_reset_gen) += 1;
+              id(yambms${yambms_id}_var_heat_last_day) = today;
+            }
+
+            int hour;
+            if (id(yambms${yambms_id}_var_heat_written_day) == today)
+            {
+              hour = (int) id(yambms${yambms_id}_heating_charge_start_hour).state;
+              source = "HA";
+            }
+            else
+            {
+              hour = (int) id(yambms${yambms_id}_heating_fallback_hour).state;
+              source = "Fallback";
+            }
+
+            if (hour < 0)
+            {
+              source = "No charge today";
+            }
+            else
+            {
+              // Local midnight + hour. Off by one hour only on the two DST change days.
+              const uint32_t midnight = (uint32_t) t.timestamp - (t.hour * 3600 + t.minute * 60 + t.second);
+              charge_start = midnight + (uint32_t) hour * 3600;
+            }
+          }
+          id(yambms${yambms_id}_var_heat_charge_start) = charge_start;
+
+          std::string ts;
+          if (charge_start != 0)
+            ts = ESPTime::from_epoch_utc(charge_start).strftime("%Y-%m-%dT%H:%M:%SZ");
+          if (id(yambms${yambms_id}_heating_charge_start).state != ts)
+            id(yambms${yambms_id}_heating_charge_start).publish_state(ts);
+          if (id(yambms${yambms_id}_heating_charge_start_source).state != source)
+            id(yambms${yambms_id}_heating_charge_start_source).publish_state(source);

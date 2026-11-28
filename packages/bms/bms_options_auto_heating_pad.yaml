@@ -1,0 +1,106 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Auto Heating for one pack, heated by a pad on a heater node.
+# Needs heater_node_modbus_client.yaml for the node (once per node) and
+# yambms_auto_heating.yaml (part of yambms.yaml).
+#
+# vars:
+#   bms_id:          the heated pack
+#   heater_node_id:  heater node (Modbus address 15<heater_node_id>)
+#   heater_pad:      pad on that node (1-16)
+#
+# The pad must be in mode Auto on the heater node; Enabled/Disabled show as
+# "Manual". The request is written again whenever the read-back differs (e.g.
+# after a reboot of the node, which clears all requests).
+
+substitutions:
+  # Repeat an unconfirmed request after this time (ms)
+  auto_heating_pad_repeat_ms: '10000'
+
+packages:
+  auto_heating_logic: !include bms_options_auto_heating.yaml
+
+globals:
+  # Time (ms) of the last request write
+  - id: bms${bms_id}_var_heater_cmd_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: bms${bms_id}_var_heater_cmd_sent
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+switch:
+  # Request register of the pad (0 off, 1 on)
+  - platform: modbus_controller
+    modbus_controller_id: modbus_controller_heater_node${heater_node_id}
+    id: bms${bms_id}_heater_request
+    device_id: bms_${bms_id}
+    name: "Heater request"
+    internal: true
+    register_type: holding
+    address: ${heater_pad | int - 1}
+    bitmask: 1
+
+sensor:
+  # Mode register of the pad: 0 Disabled, 1 Enabled, 2 Auto
+  - platform: modbus_controller
+    modbus_controller_id: modbus_controller_heater_node${heater_node_id}
+    id: bms${bms_id}_heater_mode
+    internal: true
+    register_type: holding
+    address: ${16 + heater_pad | int - 1}
+    value_type: U_WORD
+
+binary_sensor:
+  # Relay of the pad
+  - platform: modbus_controller
+    modbus_controller_id: modbus_controller_heater_node${heater_node_id}
+    id: bms${bms_id}_heater_relay
+    internal: true
+    register_type: holding
+    address: 0x0020
+    bitmask: ${2 ** (heater_pad | int - 1)}
+
+interval:
+  - interval: ${yambms_update_interval}
+    then:
+      - lambda: |-
+          const bool online = id(heater_node${heater_node_id}_var_online) && id(bms${bms_id}_heater_mode).has_state() &&
+                              !std::isnan(id(bms${bms_id}_heater_mode).state);
+          const bool manual = online && (int) id(bms${bms_id}_heater_mode).state != 2;
+          id(bms${bms_id}_var_heater_online) = online;
+          id(bms${bms_id}_var_heater_manual) = manual;
+          id(bms${bms_id}_var_heater_on) = online && id(bms${bms_id}_heater_relay).state;
+          id(bms${bms_id}_var_heater_cut) = false;
+          if (!online || manual) return;
+
+          // Write the request when it differs from the read-back, repeat every 10 s until confirmed
+          auto *req = id(bms${bms_id}_heater_request);
+          const bool want = id(bms${bms_id}_var_heat_want);
+          if (req->state == want) { id(bms${bms_id}_var_heater_cmd_sent) = false; return; }
+          const uint32_t now = millis();
+          if (id(bms${bms_id}_var_heater_cmd_sent) && (now - id(bms${bms_id}_var_heater_cmd_ms)) < ${auto_heating_pad_repeat_ms})
+            return;
+          ESP_LOGI("auto_heating", "BMS %d: heater node ${heater_node_id} pad ${heater_pad} request %s", ${bms_id}, want ? "on" : "off");
+          id(bms${bms_id}_var_heater_cmd_sent) = true;
+          id(bms${bms_id}_var_heater_cmd_ms) = now;
+          if (want) req->turn_on(); else req->turn_off();
