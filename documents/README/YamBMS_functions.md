@@ -560,6 +560,15 @@ Notes:
 - If you taper toward near zero, you may also need a higher cut-off voltage or a longer cut-off timer to avoid an early `Cut-Off`.
 - Pair with `Charger Offset V.` when the inverter undershoots bulk.
 
+## Auto Heating
+
+When to use: your batteries stand in a cold place and the BMS blocks charging at low temperature.
+
+`Auto Heating` switches a heater per battery (a heating pad on a heater node, or any switch such as the BMS heater) to pre-heat the pack before the charge period, or to keep it warm while it charges, discharges or all the time. The charge start hour is written by HA, e.g. from the solar forecast.
+
+See [Auto Heating](YamBMS_Auto_Heating.md) for the modes, settings and configuration.
+
+
 ## Inverter Heartbeat Monitoring
 
 ![Image](../../images/YamBMS_Inverter_Heartbeat.png "YamBMS_Inverter_Heartbeat")
