@@ -74,6 +74,7 @@
   * Fixed the EG4 LL-V2 Remote Packages example : the third BMS used `bms_id: '2'`, which stops the combiner for the whole bank ; it now uses `bms_id: '3'`. If you copied this example with 3 BMS, check your YAML
   * New [YamBMS_Remote_Packages_modbus_server_example.yaml](../../../YamBMS_Remote_Packages_modbus_server_example.yaml) : a template for a Modbus server node of a multi-node setup, which reads its BMS and shunts for the YamBMS node, without YamBMS nor inverter link ; the multi-node examples now set `modbus_baud_rate`, which must be the same on every node
   * Waveshare ESP32-S3-RS485-CAN : the RS485 transceiver of this board does not switch direction by itself, `uart_flow_control_pin` (GPIO21) must be set on the RS485 packages ; three lines of the [board page](../Board_Waveshare_ESP32-S3-RS485-CAN.md) said the opposite
+  * Auto CCL 1.3.5 : new `auto_ccl_max_increase_rate` substitution (A/s, default `0` = no limit, as before) : limits how fast the CCL rises again after a cut, which damps the CCL cycling up and down every minute or two near the end of the curve ; cuts are still applied at once. A slow rise also means a slower recovery after a large cut, e.g. 6 A per minute at `0.1`
 
 * YamBMS 1.8.1 :
   * Set esphome `min_version` to `2026.10.0`
