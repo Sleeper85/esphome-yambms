@@ -1,0 +1,47 @@
+# Updated : 2026.11.29
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# JK-PB BMS read directly as a Modbus RTU server (function 03, read-only).
+# See bms_sensors_JK_PB_RS485_Modbus_direct.yaml for the bus requirements.
+#
+# The node declares the Modbus hub (client role) on the JK packs' RS485 bus:
+#
+#   modbus:
+#     - id: modbus_jk
+#       uart_id: uart_jk        # 115200 8N1
+#       role: client
+#       send_wait_time: 200ms   # ~500ms through a TCP gateway
+#       turnaround_time: 50ms   # the 600ms default makes 3 blocks x N packs slower than the update interval
+#
+# and includes this file once per pack:
+#
+#   - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+#     vars:
+#       bms_id: '5'
+#       bms_name: 'JK-BMS 1'
+#       bms_address: '0x01'     # pack DIP address, 1-15 (never 0: that is the JK master)
+#       jk_modbus_id: 'modbus_jk'
+
+packages:
+  bms_sensors: !include bms_sensors_JK_PB_RS485_Modbus_direct.yaml
+  bms_combine: !include
+    file: bms_combine.yaml
+    vars:
+      bms_model: "JK-PB"
+      bms_protocol: "RS485 Modbus"

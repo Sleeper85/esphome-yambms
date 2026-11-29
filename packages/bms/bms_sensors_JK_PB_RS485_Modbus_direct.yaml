@@ -1,0 +1,630 @@
+# Updated : 2026.11.29
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# JK-PB BMS read directly as a Modbus RTU server: function 03 only, nothing is
+# ever written (no switches, numbers or selects). Register map from syssi's
+# esp32-jk-pb-modbus-example.yaml (https://github.com/syssi/esphome-jk-bms).
+#
+# Bus: every JK pack has a DIP address 1-15 and no pack is at 0 (DIP 0 makes a
+# pack the JK master, which polls the others itself), and this node is the only
+# Modbus master on the bus (no JK sniffer, no other client). 115200 8N1.
+#
+# The JK-PB addresses its Modbus "registers" by BYTE offset: cell 2 is at 0x1202,
+# the 32-bit pack voltage at 0x1290 is followed by the power at 0x1294. A block
+# read of N registers returns 2N bytes from that byte offset. ESPHome maps a
+# merged range by register (2 bytes per address step), which would put every
+# value at the wrong place, so each block is read as RAW bytes and decoded here
+# by byte offset: three requests per pack and update, all big-endian.
+#   0x1200  72 bytes  cells 1-16, average, delta
+#   0x128A 116 bytes  MOS temp, voltage, current, T1-T5, alarms, balancing, SOC,
+#                     capacity, cycles, SOH, charge/discharge state
+#   0x1004 124 bytes  settings: UVP/UVPR/OVP/OVPR, balance trigger, charge and
+#                     discharge current, cell count, capacity
+
+packages:
+  bms_base: !include bms_base.yaml
+  bms_temperature_sensor: !include bms_temperature_sensor_5.yaml
+  bms_errors_bitmask: !include bms_errors_bitmask_JK_RS485_Modbus.yaml
+
+# +--------------------------------------+
+# | Component settings                   |
+# +--------------------------------------+
+
+modbus_controller:
+  - id: jk_pb_bms${bms_id}
+    modbus_id: ${jk_modbus_id}
+    address: ${bms_address}
+    setup_priority: -10
+    update_interval: ${bms_update_interval}
+    max_cmd_retries: 1
+    offline_skip_updates: 2
+    on_offline:
+      then:
+        - logger.log: "BMS ${bms_id} (JK-PB address ${bms_address}) goes offline"
+        - lambda: |-
+            id(bms${bms_id}_online_status).publish_state(false);
+            id(bms${bms_id}_charging_allowed).publish_state(false);
+            id(bms${bms_id}_discharging_allowed).publish_state(false);
+            id(bms${bms_id}_bms_equalizing).publish_state(false);
+            id(bms${bms_id}_total_voltage).publish_state(0);
+            id(bms${bms_id}_current).publish_state(0);
+            id(bms${bms_id}_power).publish_state(0);
+            id(bms${bms_id}_charging_power).publish_state(0);
+            id(bms${bms_id}_discharging_power).publish_state(0);
+
+# +--------------------------------------+
+# | Component entities                   |
+# +--------------------------------------+
+
+binary_sensor:
+  - platform: template
+    id: bms${bms_id}_online_status
+    device_id: bms_${bms_id}
+    name: "status online"
+    # starts offline; the first good live block sets it online
+    trigger_on_initial_state: true
+    on_state:
+      then:
+        - lambda: |-
+            // Pass the current state to the update function
+            id(global_update_fault)(${CAT_BMS}, ${bms_id}, !x);
+  - platform: template
+    id: bms${bms_id}_charging_allowed
+    device_id: bms_${bms_id}
+    name: "status charging"
+  - platform: template
+    id: bms${bms_id}_discharging_allowed
+    device_id: bms_${bms_id}
+    name: "status discharging"
+  - platform: template
+    id: bms${bms_id}_bms_equalizing
+    device_id: bms_${bms_id}
+
+sensor:
+  # +------------------------------------+
+  # | Block reads (RAW, decoded by byte) |
+  # +------------------------------------+
+  - platform: modbus_controller
+    modbus_controller_id: jk_pb_bms${bms_id}
+    id: bms${bms_id}_jk_block_cells
+    internal: true
+    register_type: holding
+    address: 0x1200
+    value_type: RAW
+    response_size: 72
+    reuse_previous_range: false
+    lambda: |-
+      if (data.size() < 72) return NAN;
+      auto u16 = [&](size_t o) { return (uint16_t) ((data[o] << 8) | data[o + 1]); };
+      sensor::Sensor *cells[16] = {id(bms${bms_id}_cell_voltage_01), id(bms${bms_id}_cell_voltage_02), id(bms${bms_id}_cell_voltage_03), id(bms${bms_id}_cell_voltage_04), id(bms${bms_id}_cell_voltage_05), id(bms${bms_id}_cell_voltage_06), id(bms${bms_id}_cell_voltage_07), id(bms${bms_id}_cell_voltage_08), id(bms${bms_id}_cell_voltage_09), id(bms${bms_id}_cell_voltage_10), id(bms${bms_id}_cell_voltage_11), id(bms${bms_id}_cell_voltage_12), id(bms${bms_id}_cell_voltage_13), id(bms${bms_id}_cell_voltage_14), id(bms${bms_id}_cell_voltage_15), id(bms${bms_id}_cell_voltage_16)};
+      float vmin = NAN, vmax = NAN;
+      int nmin = 0, nmax = 0;
+      for (int i = 0; i < 16; i++) {
+        const uint16_t mv = u16(i * 2);
+        if (mv == 0 || mv >= 10000) {        // unused cell
+          cells[i]->publish_state(NAN);
+          continue;
+        }
+        const float v = mv * 0.001f;
+        cells[i]->publish_state(v);
+        if (std::isnan(vmin) || v < vmin) { vmin = v; nmin = i + 1; }
+        if (std::isnan(vmax) || v > vmax) { vmax = v; nmax = i + 1; }
+      }
+      id(bms${bms_id}_min_cell_voltage).publish_state(vmin);
+      id(bms${bms_id}_max_cell_voltage).publish_state(vmax);
+      id(bms${bms_id}_min_voltage_cell).publish_state(nmin);
+      id(bms${bms_id}_max_voltage_cell).publish_state(nmax);
+      id(bms${bms_id}_average_cell_voltage).publish_state(u16(0x44) * 0.001f);
+      id(bms${bms_id}_delta_cell_voltage).publish_state(u16(0x46) * 0.001f);
+      return NAN;
+
+  - platform: modbus_controller
+    modbus_controller_id: jk_pb_bms${bms_id}
+    id: bms${bms_id}_jk_block_live
+    internal: true
+    register_type: holding
+    address: 0x128A
+    value_type: RAW
+    response_size: 116
+    reuse_previous_range: false
+    lambda: |-
+      if (data.size() < 116) return NAN;
+      // byte offsets below are relative to 0x1200 (the JK map), minus the block start 0x8A
+      auto at = [](size_t jk) { return jk - 0x8A; };
+      auto u16 = [&](size_t jk) { const size_t o = at(jk); return (uint16_t) ((data[o] << 8) | data[o + 1]); };
+      auto s16 = [&](size_t jk) { return (int16_t) u16(jk); };
+      auto u32 = [&](size_t jk) { return ((uint32_t) u16(jk) << 16) | u16(jk + 2); };
+      auto s32 = [&](size_t jk) { return (int32_t) u32(jk); };
+
+      const float voltage = u32(0x90) * 0.001f;
+      const float current = s32(0x98) * 0.001f;    // > 0 charging
+      const float power = voltage * current;
+      id(bms${bms_id}_temperature_powertube).publish_state(s16(0x8A) * 0.1f);
+      id(bms${bms_id}_total_voltage).publish_state(voltage);
+      id(bms${bms_id}_current).publish_state(current);
+      id(bms${bms_id}_power).publish_state(power);
+      id(bms${bms_id}_charging_power).publish_state(power > 0 ? power : 0);
+      id(bms${bms_id}_discharging_power).publish_state(power < 0 ? -power : 0);
+      id(bms${bms_id}_temperature_sensor_1).publish_state(s16(0x9C) * 0.1f);
+      id(bms${bms_id}_temperature_sensor_2).publish_state(s16(0x9E) * 0.1f);
+      id(bms${bms_id}_temperature_sensor_3).publish_state(s16(0xF8) * 0.1f);
+      id(bms${bms_id}_temperature_sensor_4).publish_state(s16(0xFA) * 0.1f);
+      id(bms${bms_id}_temperature_sensor_5).publish_state(s16(0xFC) * 0.1f);
+      id(bms${bms_id}_errors_bitmask).publish_state(u32(0xA0));
+      id(bms${bms_id}_balancing_current).publish_state(s16(0xA4) * 0.001f);
+      id(bms${bms_id}_bms_equalizing).publish_state(data[at(0xA6)] != 0);   // 0 off, 1 charging, 2 discharging cells
+      id(bms${bms_id}_state_of_charge).publish_state(data[at(0xA7)]);
+      id(bms${bms_id}_capacity_remaining_ah).publish_state(u32(0xA8) * 0.001f);
+      id(bms${bms_id}_full_charge_capacity).publish_state(u32(0xAC) * 0.001f);
+      id(bms${bms_id}_charging_cycles_raw).publish_state(u32(0xB0));
+      id(bms${bms_id}_cycle_capacity_raw).publish_state(u32(0xB4) * 0.001f);
+      id(bms${bms_id}_battery_soh).publish_state(u16(0xB8));
+      id(bms${bms_id}_charging_allowed).publish_state(data[at(0xC0)] == 1);
+      id(bms${bms_id}_discharging_allowed).publish_state(data[at(0xC1)] == 1);
+      if (!id(bms${bms_id}_online_status).state) id(bms${bms_id}_online_status).publish_state(true);
+      return NAN;
+
+  - platform: modbus_controller
+    modbus_controller_id: jk_pb_bms${bms_id}
+    id: bms${bms_id}_jk_block_settings
+    internal: true
+    register_type: holding
+    address: 0x1004
+    value_type: RAW
+    response_size: 124
+    reuse_previous_range: false
+    lambda: |-
+      if (data.size() < 124) return NAN;
+      auto u32 = [&](size_t jk) {
+        const size_t o = jk - 0x04;
+        return ((uint32_t) data[o] << 24) | ((uint32_t) data[o + 1] << 16) | ((uint32_t) data[o + 2] << 8) | data[o + 3];
+      };
+      id(bms${bms_id}_cell_uvp).publish_state(u32(0x04) * 0.001f);
+      id(bms${bms_id}_cell_uvpr).publish_state(u32(0x08) * 0.001f);
+      id(bms${bms_id}_cell_ovp).publish_state(u32(0x0C) * 0.001f);
+      id(bms${bms_id}_cell_ovpr).publish_state(u32(0x10) * 0.001f);
+      id(bms${bms_id}_bms_balance_trigger_voltage).publish_state(u32(0x14) * 0.001f);
+      id(bms${bms_id}_max_charge_current).publish_state(u32(0x2C) * 0.001f);
+      id(bms${bms_id}_max_discharge_current).publish_state(u32(0x38) * 0.001f);
+      id(bms${bms_id}_cell_count).publish_state(u32(0x6C));
+      id(bms${bms_id}_battery_capacity).publish_state(u32(0x7C) * 0.001f);
+      return NAN;
+
+  # +------------------------------------+
+  # | Decoded values                     |
+  # +------------------------------------+
+  - platform: template
+    id: bms${bms_id}_cell_voltage_01
+    device_id: bms_${bms_id}
+    name: "cell voltage 01"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_02
+    device_id: bms_${bms_id}
+    name: "cell voltage 02"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_03
+    device_id: bms_${bms_id}
+    name: "cell voltage 03"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_04
+    device_id: bms_${bms_id}
+    name: "cell voltage 04"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_05
+    device_id: bms_${bms_id}
+    name: "cell voltage 05"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_06
+    device_id: bms_${bms_id}
+    name: "cell voltage 06"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_07
+    device_id: bms_${bms_id}
+    name: "cell voltage 07"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_08
+    device_id: bms_${bms_id}
+    name: "cell voltage 08"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_09
+    device_id: bms_${bms_id}
+    name: "cell voltage 09"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_10
+    device_id: bms_${bms_id}
+    name: "cell voltage 10"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_11
+    device_id: bms_${bms_id}
+    name: "cell voltage 11"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_12
+    device_id: bms_${bms_id}
+    name: "cell voltage 12"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_13
+    device_id: bms_${bms_id}
+    name: "cell voltage 13"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_14
+    device_id: bms_${bms_id}
+    name: "cell voltage 14"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_15
+    device_id: bms_${bms_id}
+    name: "cell voltage 15"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_voltage_16
+    device_id: bms_${bms_id}
+    name: "cell voltage 16"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_min_cell_voltage
+    device_id: bms_${bms_id}
+    name: "cell voltage min"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_max_cell_voltage
+    device_id: bms_${bms_id}
+    name: "cell voltage max"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_min_voltage_cell
+    device_id: bms_${bms_id}
+    name: "cell voltage min cell number"
+    update_interval: never
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_max_voltage_cell
+    device_id: bms_${bms_id}
+    name: "cell voltage max cell number"
+    update_interval: never
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_average_cell_voltage
+    device_id: bms_${bms_id}
+    name: "cell average voltage"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_delta_cell_voltage
+    device_id: bms_${bms_id}
+    name: "cell delta voltage"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_total_voltage
+    device_id: bms_${bms_id}
+    name: "battery voltage"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 2
+  - platform: template
+    id: bms${bms_id}_current
+    device_id: bms_${bms_id}
+    name: "battery current"
+    update_interval: never
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 2
+  - platform: template
+    id: bms${bms_id}_power
+    device_id: bms_${bms_id}
+    name: "battery power"
+    update_interval: never
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_charging_power
+    device_id: bms_${bms_id}
+    name: "battery power charging"
+    update_interval: never
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_discharging_power
+    device_id: bms_${bms_id}
+    name: "battery power discharging"
+    update_interval: never
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_temperature_powertube
+    device_id: bms_${bms_id}
+    name: "temperature powertube"
+    update_interval: never
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_temperature_sensor_1
+    device_id: bms_${bms_id}
+    name: "temperature sensor 1"
+    update_interval: never
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_temperature_sensor_2
+    device_id: bms_${bms_id}
+    name: "temperature sensor 2"
+    update_interval: never
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_temperature_sensor_3
+    device_id: bms_${bms_id}
+    name: "temperature sensor 3"
+    update_interval: never
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_temperature_sensor_4
+    device_id: bms_${bms_id}
+    name: "temperature sensor 4"
+    update_interval: never
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_temperature_sensor_5
+    device_id: bms_${bms_id}
+    name: "temperature sensor 5"
+    update_interval: never
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_errors_bitmask
+    device_id: bms_${bms_id}
+    name: "errors bitmask"
+    update_interval: never
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_balancing_current
+    device_id: bms_${bms_id}
+    name: "balancing current"
+    update_interval: never
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_state_of_charge
+    device_id: bms_${bms_id}
+    update_interval: never
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_capacity_remaining_ah
+    device_id: bms_${bms_id}
+    update_interval: never
+    unit_of_measurement: "Ah"
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_full_charge_capacity
+    device_id: bms_${bms_id}
+    name: "full charge capacity"
+    update_interval: never
+    unit_of_measurement: "Ah"
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_charging_cycles_raw
+    device_id: bms_${bms_id}
+    update_interval: never
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_cycle_capacity_raw
+    device_id: bms_${bms_id}
+    update_interval: never
+    unit_of_measurement: "Ah"
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_battery_soh
+    device_id: bms_${bms_id}
+    name: "battery soh valuation"
+    update_interval: never
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_cell_uvp
+    device_id: bms_${bms_id}
+    name: "cell undervoltage protection"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_uvpr
+    device_id: bms_${bms_id}
+    name: "cell undervoltage protection recovery"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_ovp
+    device_id: bms_${bms_id}
+    name: "cell overvoltage protection"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_cell_ovpr
+    device_id: bms_${bms_id}
+    name: "cell overvoltage protection recovery"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_bms_balance_trigger_voltage
+    device_id: bms_${bms_id}
+    name: "cell balancing trigger voltage"
+    update_interval: never
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 3
+  - platform: template
+    id: bms${bms_id}_max_charge_current
+    device_id: bms_${bms_id}
+    name: "max charging current"
+    update_interval: never
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_max_discharge_current
+    device_id: bms_${bms_id}
+    name: "max discharging current"
+    update_interval: never
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: bms${bms_id}_cell_count
+    device_id: bms_${bms_id}
+    name: "cell count settings"
+    update_interval: never
+    accuracy_decimals: 0
+  - platform: template
+    id: bms${bms_id}_battery_capacity
+    device_id: bms_${bms_id}
+    name: "battery capacity total setting"
+    update_interval: never
+    unit_of_measurement: "Ah"
+    accuracy_decimals: 1
