@@ -170,11 +170,11 @@ sensor:
       id(bms${bms_id}_balancing_current).publish_state(s16(0xA4) * 0.001f);
       id(bms${bms_id}_bms_equalizing).publish_state(data[at(0xA6)] != 0);   // 0 off, 1 charging, 2 discharging cells
       id(bms${bms_id}_state_of_charge).publish_state(data[at(0xA7)]);
-      id(bms${bms_id}_capacity_remaining_ah).publish_state(u32(0xA8) * 0.001f);
+      id(bms${bms_id}_capacity_remaining_ah).publish_state(s32(0xA8) * 0.001f);   // INT32 in JK's map
       id(bms${bms_id}_full_charge_capacity).publish_state(u32(0xAC) * 0.001f);
       id(bms${bms_id}_charging_cycles_raw).publish_state(u32(0xB0));
       id(bms${bms_id}_cycle_capacity_raw).publish_state(u32(0xB4) * 0.001f);
-      id(bms${bms_id}_battery_soh).publish_state(u16(0xB8));
+      id(bms${bms_id}_battery_soh).publish_state(data[at(0xB8)]);            // high byte SOH, low byte precharge
       id(bms${bms_id}_charging_allowed).publish_state(data[at(0xC0)] == 1);
       id(bms${bms_id}_discharging_allowed).publish_state(data[at(0xC1)] == 1);
       if (!id(bms${bms_id}_online_status).state) id(bms${bms_id}_online_status).publish_state(true);
