@@ -19,6 +19,8 @@ have made the changes below.
 - **UART:** each package now declares its own UART from its `*_uart_id` var. Two packages can no
   longer share a UART.
 - **CAN:** each package now declares its own CAN node, which needs the new `canbus_platform` var.
+  See [UART and CAN declaration](Changelog_UART_and_CAN_declaration.md) for the reasons and every
+  key.
 - **RS485:** you now include `yambms_rs485.yaml` and choose the protocol with `rs485_protocol`.
 - **Current limits:** the `Max charge C-Rate` and `Max discharge C-Rate`
   sliders added in 1.8.0 default to 0.5C. A 280 Ah bank is limited to 140 A in both directions

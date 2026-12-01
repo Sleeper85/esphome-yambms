@@ -1,5 +1,11 @@
 # Inverter brand and protocol — breaking change
 
+[![Badge License: GPLv3](https://img.shields.io/badge/License-GPLv3-brightgreen.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![Badge Version](https://img.shields.io/github/v/release/Sleeper85/esphome-yambms?include_prereleases&color=yellow&logo=DocuSign&logoColor=white)](https://github.com/Sleeper85/esphome-yambms/releases/latest)
+![GitHub stars](https://img.shields.io/github/stars/Sleeper85/esphome-yambms)
+![GitHub forks](https://img.shields.io/github/forks/Sleeper85/esphome-yambms)
+![GitHub watchers](https://img.shields.io/github/watchers/Sleeper85/esphome-yambms)
+
 ## What changes
 
 The inverter link is now described by **two selects** instead of one:
