@@ -1,5 +1,5 @@
-# Updated : 2026.11.06
-# Version : 1.3.0
+# Updated : 2026.11.29
+# Version : 1.3.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -500,8 +500,11 @@ interval:
 
           // Limit required charge current to maximum charge current
           if ((required_charge_current > 0.0f) && (required_charge_current < charge_current)) {
-            // Calculate negative difference to charge current
-            id(yambms${yambms_id}_var_auto_eoc) = round(required_charge_current - charge_current);
+            // Calculate the negative difference to the max charge current. The core adds the lowest
+            // of all limits to the max charge current, so the offset must be relative to it and not
+            // to charge_current (which already includes the Auto CCL / temperature derating). Relative
+            // to charge_current, the EOC limit would lose against any active derating.
+            id(yambms${yambms_id}_var_auto_eoc) = round(required_charge_current - id(yambms${yambms_id}_max_charge_current).state);
           } else {
             id(yambms${yambms_id}_var_auto_eoc) = 0;
           }
