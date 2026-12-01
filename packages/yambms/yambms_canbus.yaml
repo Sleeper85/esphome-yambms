@@ -1,4 +1,4 @@
-# Updated : 2026.11.26
+# Updated : 2026.12.01
 # Version : 2.8.0
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -26,7 +26,6 @@ packages:
 substitutions:
   canbus_status_led_id: "virtual_status_light" # The ID of the LED on your board used for this component
   canbus_link_timer_enabled: 'true' # Set it to 'false' if your inverter/charger is not sending ACK (can_id 0x305) every `1s` as specified by the protocol
-  canbus_eg4_packs: "all" # EG4 protocol: BMS slots answered on this bus, "all" or e.g. "1,2,5"
 
 esphome:
   on_boot:
@@ -38,45 +37,6 @@ esphome:
             // Force register fault as default, will be updated once CANBUS is working
             // (true = fault)
             id(global_update_fault)(${CAT_INV_CAN_BUS}, ${canbus_id}, true);          
-            // EG4 packs answered on this bus: "all" or a comma-separated list of bms_id
-            {
-              const std::string packs_raw = "${canbus_eg4_packs}";
-              const size_t first = packs_raw.find_first_not_of(" \t");
-              const size_t last = packs_raw.find_last_not_of(" \t");
-              const std::string packs = (first == std::string::npos) ? std::string() : packs_raw.substr(first, last - first + 1);
-              std::string packs_lower = packs;
-              for (auto &ch : packs_lower) ch = (char) tolower((unsigned char) ch);
-              const bool packs_all = (packs_lower == "all");
-              auto &selected = id(canbus${canbus_id}_eg4_selected);
-              selected.clear();
-              id(canbus${canbus_id}_eg4_all) = packs_all;
-              if (!packs_all) {
-                // comma-separated bms_id list; every ignored token is logged
-                size_t pos = 0;
-                while (pos <= packs.size()) {
-                  size_t comma = packs.find(',', pos);
-                  if (comma == std::string::npos) comma = packs.size();
-                  const std::string raw_token = packs.substr(pos, comma - pos);
-                  pos = comma + 1;
-                  const size_t tf = raw_token.find_first_not_of(" \t");
-                  if (tf == std::string::npos) continue;     // empty token (e.g. trailing comma)
-                  const std::string token = raw_token.substr(tf, raw_token.find_last_not_of(" \t") - tf + 1);
-                  char *end = nullptr;
-                  const long bms = strtol(token.c_str(), &end, 10);
-                  if (end == token.c_str() || *end != '\0') {
-                    ESP_LOGW("canbus", "EG4: canbus_eg4_packs token '%s' is not a BMS number - ignored", token.c_str());
-                  } else if (bms < 1 || bms > 32) {
-                    ESP_LOGW("canbus", "EG4: canbus_eg4_packs token '%s' is outside 1-32 - ignored", token.c_str());
-                  } else {
-                    selected.insert((int) bms);
-                  }
-                }
-                if (selected.empty())
-                  ESP_LOGW("canbus", "EG4: canbus_eg4_packs '%s' selects no BMS (1-32) - this bus will not answer 0x405", packs.c_str());
-                else
-                  ESP_LOGI("canbus", "EG4: %u BMS slot(s) selected for this bus", (unsigned) selected.size());
-              }
-            }
     - priority: -100.0
       then:
         - lambda: |-
@@ -142,15 +102,11 @@ globals:
     initial_value: "0"
   # EG4 0x405 answer queued for sending: (can_id, data)
   - id: canbus${canbus_id}_eg4_burst
-    type: std::vector<std::pair<uint32_t, std::vector<uint8_t>>>
-  # EG4: BMS slots sent on this bus (used when canbus_eg4_packs is not "all"; empty = none)
-  - id: canbus${canbus_id}_eg4_selected
-    type: std::set<int>
-  # EG4: true when canbus_eg4_packs is exactly "all"
-  - id: canbus${canbus_id}_eg4_all
-    type: bool
-    restore_value: no
-    initial_value: "false"
+    type: std::vector<std::pair<uint32_t, std::array<uint8_t, 8>>>
+  # EG4: BMS (bms_id) answered on this bus, e.g. '{1,2,5}'; '{0}' = all
+  - id: canbus${canbus_id}_eg4_packs
+    type: std::vector<uint8_t>
+    initial_value: "${canbus_eg4_packs | default('{0}')}"
 
 select:
   # Inverter brand. On its own it drives nothing: it selects the default
@@ -211,8 +167,8 @@ select:
       - "SMA"
       - "Victron"
       - "LuxPower"
-      # - "Deye PCS (beta)"
       - "EG4"
+      # - "Deye PCS (beta)"
     restore_value: true
     initial_option: "Automatic"
     optimistic: true
@@ -430,7 +386,8 @@ script:
                 if (id(canbus${canbus_id}_active_protocol) != ${YB_PROTO_CAN_EG4}) {
                   burst.clear();                               // protocol changed mid-burst: drop the rest
                 } else {
-                  id(${canbus_node_id}).send_data(burst.front().first, false, burst.front().second);
+                  const auto &frame = burst.front();
+                  id(${canbus_node_id}).send_data(frame.first, false, std::vector<uint8_t>(frame.second.begin(), frame.second.end()));
                   burst.erase(burst.begin());
                 }
             - delay: 11ms
@@ -464,22 +421,78 @@ canbus:
               if (id(yambms${yambms_id}_var_initialized) == false) return;
               auto &burst = id(canbus${canbus_id}_eg4_burst);
               if (!burst.empty()) return;                    // still sending the last answer
-              const auto &selected = id(canbus${canbus_id}_eg4_selected);
-              const bool all = id(canbus${canbus_id}_eg4_all);
+              const auto &wanted = id(canbus${canbus_id}_eg4_packs);
+              const bool all = std::find(wanted.begin(), wanted.end(), 0) != wanted.end();
+
+              using Frames = std::array<std::array<uint8_t, 8>, 7>;
+              using Snapshot = std::array<float, ${YB_SNAP_SIZE}>;
+              // Little-endian fields; see the EG4 protocol section in YamBMS_functions.md
+              auto put16 = [](uint8_t *m, int at, float value, float lo, float hi) {
+                if (std::isnan(value)) value = 0;
+                const int32_t raw = (int32_t) lroundf(std::min(std::max(value, lo), hi));
+                m[at] = raw & 0xFF;
+                m[at + 1] = (raw >> 8) & 0xFF;
+              };
+              auto put8 = [](uint8_t *m, int at, float value, float hi) {
+                if (std::isnan(value)) value = 0;
+                m[at] = (uint8_t) lroundf(std::min(std::max(value, 0.0f), hi));
+              };
+              auto encode = [&](int bms, const Snapshot &s, Frames &f) {
+                for (auto &frame : f) frame.fill(0);
+                // Group 0: bytes 0-3 alarms, byte 4 pack count (set below), capacity 1 Ah,
+                // byte 7 0xC0 as a real EG4 master sends (meaning not decoded).
+                // TODO: per-pack alarms. The bit mapping of bytes 0-3 is not decoded yet, so they stay 0
+                // even when s[YB_SNAP_ERRORS] is set; bank alarms still go out in 0x359.
+                put16(f[0].data(), 5, s[${YB_SNAP_CAPACITY}], 0, 65535);
+                f[0][7] = 0xC0;
+                // Group 1: bank limits, same as 0x351 (0.1 V / 0.1 A)
+                put16(f[1].data(), 0, id(yambms${yambms_id}_requested_charge_voltage).state * 10, 0, 65535);
+                put16(f[1].data(), 2, id(yambms${yambms_id}_requested_charge_current).state * 10, 0, 65535);
+                put16(f[1].data(), 4, id(yambms${yambms_id}_requested_discharge_current).state * 10, 0, 65535);
+                put16(f[1].data(), 6, id(yambms${yambms_id}_requested_discharge_voltage).state * 10, 0, 65535);
+                // Group 2: voltage 0.01 V, current 0.1 A signed (+ = charge), SOC %, SOH %, cycles
+                put16(f[2].data(), 0, s[${YB_SNAP_VOLTAGE}] * 100, 0, 65535);
+                put16(f[2].data(), 2, s[${YB_SNAP_CURRENT}] * 10, -32768, 32767);
+                put8(f[2].data(), 4, s[${YB_SNAP_SOC}], 100);
+                put8(f[2].data(), 5, s[${YB_SNAP_SOH}], 100);
+                put16(f[2].data(), 6, s[${YB_SNAP_CYCLES}], 0, 65535);
+                // Group 3: max / min temperature 0.1 °C signed, max / min cell mV
+                put16(f[3].data(), 0, s[${YB_SNAP_MAX_TEMP}] * 10, -32768, 32767);
+                put16(f[3].data(), 2, s[${YB_SNAP_MIN_TEMP}] * 10, -32768, 32767);
+                put16(f[3].data(), 4, s[${YB_SNAP_MAX_CELL_V}] * 1000, 0, 65535);
+                put16(f[3].data(), 6, s[${YB_SNAP_MIN_CELL_V}] * 1000, 0, 65535);
+                // Group 4: sensor / cell numbers; firmware minor, major; then FF 00
+                put8(f[4].data(), 0, s[${YB_SNAP_MAX_TEMP_SENSOR}], 255);
+                put8(f[4].data(), 1, s[${YB_SNAP_MIN_TEMP_SENSOR}], 255);
+                put8(f[4].data(), 2, s[${YB_SNAP_MAX_CELL}], 255);
+                put8(f[4].data(), 3, s[${YB_SNAP_MIN_CELL}], 255);
+                f[4][4] = 13;  // Firmware 2.13, as an EG4-LL on Z02T13 reports; the inverter
+                f[4][5] = 2;   // may ignore a pack reporting 0.0
+                f[4][6] = 0xFF;
+                // Groups 5 and 6: name "Battery_" + "ID_NN", NUL padded
+                memcpy(f[5].data(), "Battery_", 8);
+                char name[9];
+                snprintf(name, sizeof(name), "ID_%02d", bms);
+                memcpy(f[6].data(), name, strlen(name));
+              };
+
               // Encode every pack first: a BMS that cannot be combined is left out entirely.
-              std::vector<std::pair<int, std::vector<std::vector<uint8_t>>>> packs;
-              for (auto &entry : id(yambms${yambms_id}_eg4_packs)) {
+              std::vector<std::pair<int, Frames>> packs;
+              for (auto &entry : id(yambms${yambms_id}_bms_snapshot)) {
                 const int bms = entry.first;
                 if (bms < 1 || bms > 32) continue;
-                if (!all && selected.count(bms) == 0) continue;
-                std::vector<std::vector<uint8_t>> frames(7, std::vector<uint8_t>(8));
-                bool ok = true;
-                for (int group = 0; group < 7 && ok; group++) ok = entry.second(group, frames[group].data());
-                if (ok) packs.push_back({bms, std::move(frames)});
+                if (!all && std::find(wanted.begin(), wanted.end(), bms) == wanted.end()) continue;
+                Snapshot s{};
+                if (!entry.second(s)) continue;
+                packs.emplace_back(bms, Frames{});
+                encode(bms, s, packs.back().second);
               }
               // Group 0 byte 4 is the number of packs in the answer
               for (auto &pack : packs) pack.second[0][4] = (uint8_t) packs.size();
-              // Same order as a real EG4 master: group by group, packs in order within each group
+              // Same order as a real EG4 master: group by group, packs in order within each group.
+              // Pack 6's group 0 frame has can_id 0x405, the id of the inverter's request: a real
+              // EG4 master sends it that way too, so this is not a bug.
+              burst.reserve(packs.size() * 7);
               for (int group = 0; group < 7; group++)
                 for (auto &pack : packs)
                   burst.push_back({0x400u + 0x20u * group + (uint32_t) (pack.first - 1), pack.second[group]});
