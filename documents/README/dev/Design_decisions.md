@@ -167,6 +167,17 @@ and does all the encoding.
   nor published, so they can be renumbered. Adding a value means adding a constant and raising
   `YB_SNAP_SIZE`.
 
+The serial number and the firmware version are text, so they are not in the snapshot. A BMS
+package that reads them includes `packages/bms/bms_identity.yaml`, which registers a second
+function in `yambms${yambms_id}_var_bms_identity` (same key, same priority) filling two
+`std::string`. It names the text sensors as suffixes of `bms${bms_id}_`, `''` for one it does not
+have. A BMS that is not in that map has no identity, and the protocol keeps its defaults.
+
+- **Only a value that tells packs apart is a serial.** The EG4 LL-V2 `serial_number` (ZTR) is the
+  same on every pack, so the EG4 package registers its firmware only. Do not pass it as a serial.
+- **The identity is read under the snapshot's guard.** The protocol only asks for it for a BMS
+  whose snapshot returned `true`.
+
 `canbus_reported_packs` picks the BMS whose snapshot is reported on a CAN bus, for instance when two
 inverters each see their own packs. Its name is deliberately not tied to a protocol: which packs an
 inverter sees is a matter of wiring, and any protocol that reports each pack needs the same choice.
@@ -231,14 +242,20 @@ EG4 FlexBOSS.
   ignored, and a protocol change drops what is left in the queue.
 - **Pack 6, group 0 is sent on `0x405`**, the ID of the request. The real master does it too. Do
   not skip or move that frame.
-- **The pack number is the `bms_id`**, not the position in the answer: BMS 3 is always
-  `Battery_ID_03`, even when BMS 2 is absent. Group 0 byte 4 carries the number of packs actually
-  in the answer.
+- **The pack number is the `bms_id`**, not the position in the answer: BMS 3 is always pack 3
+  (CAN IDs `0x402`, `0x422`...), even when BMS 2 is absent. Group 0 byte 4 carries the number of
+  packs actually in the answer.
+- **Groups 5 and 6 are the pack name**, 16 bytes of ASCII, NUL padded: the serial number from the
+  BMS identity, else `Battery_ID_NN`.
+- **Group 4 sends the sensor number, not the YamBMS temperature sensor id.** YamBMS numbers
+  temperature sensors `bms_id × 100 + sensor`; the inverter shows the byte as is, so `104` would
+  read as sensor 104. The encoder sends the value modulo 100.
 - **Group 1 carries the bank limits**, the values of `0x351`, already divided by the number of
   declared links. Do not replace them with per-pack limits.
 - **Two constants come from the captures**: `0xC0` in group 0 byte 7, whose meaning is not
   decoded, and firmware `2.13` in group 4, because the inverter may ignore a pack reporting `0.0`.
-  Keep them.
+  Keep them. `2.13` is the fallback: a BMS identity with a version string replaces it with the
+  first two numbers of that string, never with `0.0`.
 - **The per-pack alarm bytes (group 0, bytes 0 to 3) are sent as `0`.** Their bit mapping is not
   decoded yet. Bank alarms still go out on `0x359`, and `YB_SNAP_ERRORS` is already in the
   snapshot for when the mapping is known.

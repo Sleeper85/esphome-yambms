@@ -1,0 +1,42 @@
+# Updated : 2026.12.02
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# +--------------------------------------+
+# | BMS identity                         |
+# +--------------------------------------+
+# Registers the serial number and the firmware version of a BMS for the inverter protocols that
+# report each pack (EG4 on CAN uses them as the pack name and firmware). Included by the BMS
+# combine packages that read them, with the text sensors as suffixes of bms${bms_id}_:
+#   bms_serial_sensor:   e.g. 'info_device_serial_number' ('' = this BMS has no usable serial)
+#   bms_firmware_sensor: e.g. 'info_software_version'     ('' = no firmware version)
+# A BMS without this include keeps the protocol's defaults.
+
+substitutions:
+  bms_serial_sensor: ''
+  bms_firmware_sensor: ''
+
+esphome:
+  on_boot:
+    - priority: 600
+      then:
+        - lambda: |-
+            id(yambms${yambms_id}_var_bms_identity)[${bms_id}] = [](std::string &serial, std::string &firmware) {
+              serial = ${ ('id(bms' ~ bms_id ~ '_' ~ bms_serial_sensor ~ ').state') if bms_serial_sensor else 'std::string()' };
+              firmware = ${ ('id(bms' ~ bms_id ~ '_' ~ bms_firmware_sensor ~ ').state') if bms_firmware_sensor else 'std::string()' };
+            };
