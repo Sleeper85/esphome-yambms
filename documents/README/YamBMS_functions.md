@@ -82,9 +82,11 @@ bytes are sent as 0 for now (their bit mapping is not decoded yet); bank alarms 
 be combined (for example an offline BMS) is left out. Pack numbers are fixed by `bms_id`: BMS 3 is
 always sent as pack 3 (`Battery_ID_03`), whether or not BMS 2 is present.
 
-To answer only some BMS on a bus, set `canbus_eg4_packs` on that bus's `yambms_canbus.yaml`
-include as a list of `bms_id`, e.g. `canbus_eg4_packs: '{1,2,5}'`. Default `'{0}'`: all BMS. A
-value that is not a list of numbers fails at compile time.
+To answer only some BMS on a bus, set `canbus_reported_packs` on that bus's `yambms_canbus.yaml`
+include as a list of `bms_id`, e.g. `canbus_reported_packs: '{1,2,5}'`. Default `'{0}'`: all BMS.
+A value that is not a list of numbers fails at compile time. The option is not specific to EG4: it
+applies to every protocol that reports each pack, and `EG4` is the only one for now. It has no
+effect with the other protocols.
 
 The manufacturer name sent in `0x35E` is `EG4-LL`, the name a real EG4-LL battery bank sends.
 

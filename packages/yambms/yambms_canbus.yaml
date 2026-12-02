@@ -103,10 +103,11 @@ globals:
   # EG4 0x405 answer queued for sending: (can_id, data)
   - id: canbus${canbus_id}_eg4_burst
     type: std::vector<std::pair<uint32_t, std::array<uint8_t, 8>>>
-  # EG4: BMS (bms_id) answered on this bus, e.g. '{1,2,5}'; '{0}' = all
-  - id: canbus${canbus_id}_eg4_packs
+  # BMS (bms_id) reported pack by pack on this bus, for the protocols that do it (EG4 for now),
+  # e.g. '{1,2,5}'; '{0}' = all
+  - id: canbus${canbus_id}_reported_packs
     type: std::vector<uint8_t>
-    initial_value: "${canbus_eg4_packs | default('{0}')}"
+    initial_value: "${canbus_reported_packs | default('{0}')}"
 
 select:
   # Inverter brand. On its own it drives nothing: it selects the default
@@ -421,7 +422,7 @@ canbus:
               if (id(yambms${yambms_id}_var_initialized) == false) return;
               auto &burst = id(canbus${canbus_id}_eg4_burst);
               if (!burst.empty()) return;                    // still sending the last answer
-              const auto &wanted = id(canbus${canbus_id}_eg4_packs);
+              const auto &wanted = id(canbus${canbus_id}_reported_packs);
               const bool all = std::find(wanted.begin(), wanted.end(), 0) != wanted.end();
 
               using Frames = std::array<std::array<uint8_t, 8>, 7>;

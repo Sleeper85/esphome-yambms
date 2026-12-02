@@ -167,6 +167,16 @@ and does all the encoding.
   nor published, so they can be renumbered. Adding a value means adding a constant and raising
   `YB_SNAP_SIZE`.
 
+`canbus_reported_packs` picks the BMS whose snapshot is reported on a CAN bus, for instance when two
+inverters each see their own packs. Its name is deliberately not tied to a protocol: which packs an
+inverter sees is a matter of wiring, and any protocol that reports each pack needs the same choice.
+Only `EG4` reads it for now.
+
+It is an initialiser list, like `shunt${shunt_id}_bms_map`, so a malformed value fails at compile
+time instead of being parsed at boot. Its sentinel is the opposite of the shunt one: `'{0}'` means
+**all** packs here, while in `bms_ids` it means no BMS. Do not align one on the other, the default
+of each is the safe one for its use.
+
 ## CAN frame catalogue
 
 **File:** `packages/yambms/yambms_canbus.yaml`
@@ -232,11 +242,6 @@ EG4 FlexBOSS.
 - **The per-pack alarm bytes (group 0, bytes 0 to 3) are sent as `0`.** Their bit mapping is not
   decoded yet. Bank alarms still go out on `0x359`, and `YB_SNAP_ERRORS` is already in the
   snapshot for when the mapping is known.
-
-`canbus_eg4_packs` is an initialiser list, like `shunt${shunt_id}_bms_map`, so a malformed value
-fails at compile time instead of being parsed at boot. Its sentinel is the opposite of the shunt
-one: `'{0}'` means **all** packs here, while in `bms_ids` it means no BMS. Do not align one on the
-other, the default of each is the safe one for its use.
 
 ## Frame sequencing
 
