@@ -1,4 +1,4 @@
-# Updated : 2026.12.01
+# Updated : 2026.12.02
 # Version : 2.8.0
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -478,7 +478,7 @@ canbus:
 
               // Encode every pack first: a BMS that cannot be combined is left out entirely.
               std::vector<std::pair<int, Frames>> packs;
-              for (auto &entry : id(yambms${yambms_id}_bms_snapshot)) {
+              for (auto &entry : id(yambms${yambms_id}_var_bms_snapshot)) {
                 const int bms = entry.first;
                 if (bms < 1 || bms > 32) continue;
                 if (!all && std::find(wanted.begin(), wanted.end(), bms) == wanted.end()) continue;

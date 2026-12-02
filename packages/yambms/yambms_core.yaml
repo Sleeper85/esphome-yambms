@@ -1,4 +1,4 @@
-# Updated : 2026.12.01
+# Updated : 2026.12.02
 # Version : 1.8.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -30,7 +30,7 @@ substitutions:
   # Custom CCL/DCL Derating Reason
   yambms_custom_ccl_derating_reason: 'Custom CCL Derating'
   yambms_custom_dcl_derating_reason: 'Custom DCL Derating'
-  # Per-BMS snapshot (yambms${yambms_id}_bms_snapshot): index of each value in the array
+  # Per-BMS snapshot (yambms${yambms_id}_var_bms_snapshot): index of each value in the array
   YB_SNAP_VOLTAGE:          "0"   # (V) total voltage
   YB_SNAP_CURRENT:          "1"   # (A) + = charge
   YB_SNAP_SOC:              "2"   # (%)
@@ -65,7 +65,7 @@ globals:
   # Per-BMS snapshot, for inverter protocols that report each pack (e.g. EG4 on CAN):
   # bms_id -> function filling the values at the YB_SNAP_* indexes, false when that BMS
   # cannot be combined. Registered by bms_combine.yaml, read by the protocol packages.
-  - id: yambms${yambms_id}_bms_snapshot
+  - id: yambms${yambms_id}_var_bms_snapshot
     type: std::map<int, std::function<bool(std::array<float, ${YB_SNAP_SIZE}> &)>>
   - id: yambms${yambms_id}_var_to_combine_bms_number
     type: int

@@ -1,4 +1,4 @@
-# Updated : 2026.12.01
+# Updated : 2026.12.02
 # Version : 1.8.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -42,7 +42,7 @@ esphome:
 
             // Per-BMS snapshot for the inverter protocols that report each pack
             // (indexes: YB_SNAP_* in yambms_core.yaml)
-            id(yambms${yambms_id}_bms_snapshot)[${bms_id}] = [](std::array<float, ${YB_SNAP_SIZE}> &s) -> bool {
+            id(yambms${yambms_id}_var_bms_snapshot)[${bms_id}] = [](std::array<float, ${YB_SNAP_SIZE}> &s) -> bool {
               if (!id(bms${bms_id}_can_be_combined).state) return false;
               s[${YB_SNAP_VOLTAGE}]         = id(bms${bms_id}_total_voltage).state;
               s[${YB_SNAP_CURRENT}]         = id(bms${bms_id}_current).state;
