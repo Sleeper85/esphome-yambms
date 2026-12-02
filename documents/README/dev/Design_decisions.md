@@ -138,6 +138,45 @@ the SoC reference has to be trusted before it is used again.
 and the loop skips id `0` (`if (!bms_id) continue;`). Do not "clean up" the zero — it is what
 makes an unmapped shunt valid.
 
+### Per-pack data is read through a snapshot
+
+**Files:** `packages/bms/bms_combine.yaml`, `packages/yambms/yambms_core.yaml`,
+`packages/yambms/yambms_canbus.yaml`
+
+Some inverter protocols report each pack, not only the bank: EG4 does it in its answer to `0x405`.
+The protocol package cannot read the BMS sensors itself. It does not know at compile time which
+`bms_id` exist, and only the BMS package can write `id(bms${bms_id}_...)`.
+
+So each BMS registers a function, at `on_boot` priority 600, in
+`yambms${yambms_id}_var_bms_snapshot`, a `std::map` keyed by `bms_id`. The function copies the
+values of that BMS into a `std::array<float, YB_SNAP_SIZE>` and returns `false` when
+`bms${bms_id}_can_be_combined` is false. The protocol package walks the map when it needs the data,
+and does all the encoding.
+
+- **The snapshot is neutral.** It holds values in physical units, never a byte layout. Do not move
+  an encoding back into `bms_combine.yaml`: every user compiles that file, with or without CAN, and
+  each protocol that reports packs would add its own encoder there.
+- **`can_be_combined` is the only guard.** It already checks every value the snapshot copies, so a
+  snapshot that returns `true` holds no `NaN`. A value added to the snapshot must also be added to
+  the `can_be_combined` condition.
+- **The values are read when the protocol asks**, not once per round. The guard is the state
+  `can_be_combined` was given in STEP 1 of the last round.
+- **An array with named indexes, not a struct.** A struct used as the type of a `globals:` entry
+  needs a C++ header, included through `esphome: includes:`. The `YB_SNAP_*` substitutions in
+  `yambms_core.yaml` name the indexes instead. Like `YB_PROTO_*` they are internal, never persisted
+  nor published, so they can be renumbered. Adding a value means adding a constant and raising
+  `YB_SNAP_SIZE`.
+
+`canbus_reported_packs` picks the BMS whose snapshot is reported on a CAN bus, for instance when two
+inverters each see their own packs. Its name is deliberately not tied to a protocol: which packs an
+inverter sees is a matter of wiring, and any protocol that reports each pack needs the same choice.
+Only `EG4` reads it for now.
+
+It is an initialiser list, like `shunt${shunt_id}_bms_map`, so a malformed value fails at compile
+time instead of being parsed at boot. Its sentinel is the opposite of the shunt one: `'{0}'` means
+**all** packs here, while in `bms_ids` it means no BMS. Do not align one on the other, the default
+of each is the safe one for its use.
+
 ## CAN frame catalogue
 
 **File:** `packages/yambms/yambms_canbus.yaml`
@@ -174,6 +213,35 @@ it".
 PYLON V2 uses byte 1 bit 4 of `0x359` for a communication timeout that stops charge and
 discharge, and byte 3 bit 4 is reserved. Cell imbalance used to be sent on both, so an imbalance
 alarm could stop the inverter. It is only sent on `0x35A` now. Do not put it back in `0x359`.
+
+### EG4 answers `0x405` with a burst, outside the sequence
+
+With the `EG4` protocol, the inverter sends `0x405` (8 × `00`) about once a minute, and YamBMS
+answers with seven frames per pack, on `0x400 + 0x20 × group + (bms_id − 1)`, so `0x400` to
+`0x4DF`. The layout and the timing were decoded from a real EG4-LL master (Z02T13) answering an
+EG4 FlexBOSS.
+
+- **The answer is not part of the frame sequence.** It is a request and a response, and its size
+  depends on the number of packs: 98 frames for 14 packs. `on_frame` only fills
+  `canbus${canbus_id}_eg4_burst`, and `canbus${canbus_id}_script_eg4_burst` sends it. Sending from
+  `on_frame` would block the loop task for over a second.
+- **11 ms between frames, group by group, packs in order within each group.** That is the order
+  and the spacing of the real master. Do not send pack by pack, and do not speed it up.
+- **A burst in progress is never restarted.** A `0x405` received before the queue is empty is
+  ignored, and a protocol change drops what is left in the queue.
+- **Pack 6, group 0 is sent on `0x405`**, the ID of the request. The real master does it too. Do
+  not skip or move that frame.
+- **The pack number is the `bms_id`**, not the position in the answer: BMS 3 is always
+  `Battery_ID_03`, even when BMS 2 is absent. Group 0 byte 4 carries the number of packs actually
+  in the answer.
+- **Group 1 carries the bank limits**, the values of `0x351`, already divided by the number of
+  declared links. Do not replace them with per-pack limits.
+- **Two constants come from the captures**: `0xC0` in group 0 byte 7, whose meaning is not
+  decoded, and firmware `2.13` in group 4, because the inverter may ignore a pack reporting `0.0`.
+  Keep them.
+- **The per-pack alarm bytes (group 0, bytes 0 to 3) are sent as `0`.** Their bit mapping is not
+  decoded yet. Bank alarms still go out on `0x359`, and `YB_SNAP_ERRORS` is already in the
+  snapshot for when the mapping is known.
 
 ## Frame sequencing
 

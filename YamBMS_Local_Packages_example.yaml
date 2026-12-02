@@ -1,4 +1,4 @@
-# Updated : 2026.11.20
+# Updated : 2026.12.02
 # Version : 1.8.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -282,6 +282,8 @@ packages:
       canbus_platform: 'esp32_can'        # esp32_can / mcp2515
       canbus_node_id: 'canbus_inverter_1' # CAN bus node to which your inverter is connected
       canbus_bitrate: '500kbps'           # Default : 500kbps
+      # Per-pack data (EG4 protocol only for now): BMS (bms_id) reported on this bus, '{0}' = all or e.g. '{1,2,5}'
+      canbus_reported_packs: '{0}'
 
 
 

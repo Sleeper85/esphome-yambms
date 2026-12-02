@@ -1,4 +1,4 @@
-# Updated : 2026.11.17
+# Updated : 2026.12.02
 # Version : 1.8.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -30,6 +30,23 @@ substitutions:
   # Custom CCL/DCL Derating Reason
   yambms_custom_ccl_derating_reason: 'Custom CCL Derating'
   yambms_custom_dcl_derating_reason: 'Custom DCL Derating'
+  # Per-BMS snapshot (yambms${yambms_id}_var_bms_snapshot): index of each value in the array
+  YB_SNAP_VOLTAGE:          "0"   # (V) total voltage
+  YB_SNAP_CURRENT:          "1"   # (A) + = charge
+  YB_SNAP_SOC:              "2"   # (%)
+  YB_SNAP_SOH:              "3"   # (%)
+  YB_SNAP_CYCLES:           "4"   # charging cycles
+  YB_SNAP_CAPACITY:         "5"   # (Ah) battery capacity
+  YB_SNAP_MAX_TEMP:         "6"   # (°C)
+  YB_SNAP_MIN_TEMP:         "7"   # (°C)
+  YB_SNAP_MAX_TEMP_SENSOR:  "8"   # number of the sensor with the max temperature
+  YB_SNAP_MIN_TEMP_SENSOR:  "9"   # number of the sensor with the min temperature
+  YB_SNAP_MAX_CELL_V:       "10"  # (V) max cell voltage
+  YB_SNAP_MIN_CELL_V:       "11"  # (V) min cell voltage
+  YB_SNAP_MAX_CELL:         "12"  # number of the cell with the max voltage
+  YB_SNAP_MIN_CELL:         "13"  # number of the cell with the min voltage
+  YB_SNAP_ERRORS:           "14"  # yambms_errors_bitmask
+  YB_SNAP_SIZE:             "15"
 
 globals:
   # BMS
@@ -45,6 +62,11 @@ globals:
     type: int
     restore_value: no
     initial_value: '0'
+  # Per-BMS snapshot, for inverter protocols that report each pack (e.g. EG4 on CAN):
+  # bms_id -> function filling the values at the YB_SNAP_* indexes, false when that BMS
+  # cannot be combined. Registered by bms_combine.yaml, read by the protocol packages.
+  - id: yambms${yambms_id}_var_bms_snapshot
+    type: std::map<int, std::function<bool(std::array<float, ${YB_SNAP_SIZE}> &)>>
   - id: yambms${yambms_id}_var_to_combine_bms_number
     type: int
     restore_value: no
