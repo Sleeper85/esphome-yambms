@@ -1,4 +1,4 @@
-# Updated : 2026.11.10
+# Updated : 2026.12.02
 # Version : 1.8.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -39,6 +39,29 @@ esphome:
             id(yambms${yambms_id}_var_bms_counter) += 1;
             id(yambms${yambms_id}_var_bms_models) += "${bms_model},";
             id(yambms${yambms_id}_var_bms_protocols) += "${bms_protocol},";
+
+            // Per-BMS snapshot for the inverter protocols that report each pack
+            // (indexes: YB_SNAP_* in yambms_core.yaml)
+            id(yambms${yambms_id}_var_bms_snapshot)[${bms_id}] = [](std::array<float, ${YB_SNAP_SIZE}> &s) -> bool {
+              if (!id(bms${bms_id}_can_be_combined).state) return false;
+              s[${YB_SNAP_VOLTAGE}]         = id(bms${bms_id}_total_voltage).state;
+              s[${YB_SNAP_CURRENT}]         = id(bms${bms_id}_current).state;
+              s[${YB_SNAP_SOC}]             = id(bms${bms_id}_battery_soc).state;
+              s[${YB_SNAP_SOH}]             = id(bms${bms_id}_battery_soh).state;
+              s[${YB_SNAP_CYCLES}]          = id(bms${bms_id}_charging_cycles).state;
+              s[${YB_SNAP_CAPACITY}]        = id(bms${bms_id}_battery_capacity).state;
+              s[${YB_SNAP_MAX_TEMP}]        = id(bms${bms_id}_max_temperature).state;
+              s[${YB_SNAP_MIN_TEMP}]        = id(bms${bms_id}_min_temperature).state;
+              s[${YB_SNAP_MAX_TEMP_SENSOR}] = id(bms${bms_id}_max_temperature_sensor).state;
+              s[${YB_SNAP_MIN_TEMP_SENSOR}] = id(bms${bms_id}_min_temperature_sensor).state;
+              s[${YB_SNAP_MAX_CELL_V}]      = id(bms${bms_id}_max_cell_voltage).state;
+              s[${YB_SNAP_MIN_CELL_V}]      = id(bms${bms_id}_min_cell_voltage).state;
+              s[${YB_SNAP_MAX_CELL}]        = id(bms${bms_id}_max_voltage_cell).state;
+              s[${YB_SNAP_MIN_CELL}]        = id(bms${bms_id}_min_voltage_cell).state;
+              s[${YB_SNAP_ERRORS}]          = id(bms${bms_id}_yambms_errors_bitmask).state;
+              return true;
+            };
+
 
 binary_sensor:
   # Indicates whether the BMS can be combined
