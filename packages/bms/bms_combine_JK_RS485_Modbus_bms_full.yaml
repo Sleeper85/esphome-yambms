@@ -1,5 +1,5 @@
-# Updated : 2026.08.14
-# Version : 1.1.3
+# Updated : 2026.12.02
+# Version : 1.1.4
 # GitHub  : https://github.com/syssi/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -19,6 +19,11 @@
 
 packages:
   bms_sensors: !include bms_sensors_JK_RS485_Modbus_bms_full.yaml
+  bms_identity: !include
+    file: bms_identity.yaml
+    vars:
+      bms_serial_sensor: 'info_device_serial_number'
+      bms_firmware_sensor: 'info_software_version'
   bms_combine: !include
     file: bms_combine.yaml
     vars:

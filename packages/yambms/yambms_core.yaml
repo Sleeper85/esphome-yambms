@@ -67,6 +67,11 @@ globals:
   # cannot be combined. Registered by bms_combine.yaml, read by the protocol packages.
   - id: yambms${yambms_id}_var_bms_snapshot
     type: std::map<int, std::function<bool(std::array<float, ${YB_SNAP_SIZE}> &)>>
+  # Per-BMS identity, for the same protocols: bms_id -> function filling the serial number and
+  # the firmware version (text, empty when unknown). Registered by bms_identity.yaml, only for the
+  # BMS packages that read them; a BMS that is not in the map has no identity.
+  - id: yambms${yambms_id}_var_bms_identity
+    type: std::map<int, std::function<void(std::string &, std::string &)>>
   - id: yambms${yambms_id}_var_to_combine_bms_number
     type: int
     restore_value: no

@@ -1,5 +1,5 @@
-# Updated : 2026.11.11
-# Version : 1.3.8
+# Updated : 2026.12.02
+# Version : 1.3.9
 # GitHub  : https://github.com/txubelaxu/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -529,6 +529,7 @@ text_sensor:
       device_id: bms_${bms_id}
       name: "info hardware version"
     info_software_version:
+      id: bms${bms_id}_info_software_version
       device_id: bms_${bms_id}
       name: "info software version"
     info_device_name:
@@ -541,6 +542,7 @@ text_sensor:
       device_id: bms_${bms_id}
       name: "network nodes available"
     info_device_serial_number:
+      id: bms${bms_id}_info_device_serial_number
       device_id: bms_${bms_id}
       name: "info device serial number"
     info_device_setup_passcode:
