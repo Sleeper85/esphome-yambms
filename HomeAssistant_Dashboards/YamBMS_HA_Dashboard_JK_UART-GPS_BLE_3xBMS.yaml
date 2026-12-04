@@ -243,6 +243,12 @@ views:
                   <td>{% set soc_status = states('sensor.yambms_1_auto_soc_limit_status') %}{% if soc_status.startswith('Stop:') %}<font color="#FFC107">{{ states('number.yambms_1_auto_soc_limit') }} % — {{ soc_status }}</font>{% elif soc_status == 'Run' %}<font color="#4CAF50">{{ states('number.yambms_1_auto_soc_limit') }} % — {{ soc_status }}</font>{% else %}{{ states('number.yambms_1_auto_soc_limit') }} % — {{ soc_status }}{% endif %}</td>
                 </tr>
                 {% endif %}
+                {% if is_state('switch.yambms_1_auto_heating','on') %}
+                <tr>
+                  <td>Auto Heating</td>
+                  <td>{% set cs = states('sensor.yambms_1_heating_charge_start') %}{% if as_timestamp(cs, none) is not none %}Charge start {{ as_timestamp(cs) | timestamp_custom('%H:%M') }}{% else %}No charge start{% endif %} — {{ states('sensor.yambms_1_heating_charge_start_source') }}</td>
+                </tr>
+                {% endif %}
                 {% set rebulk_days = states('number.yambms_1_rebulk_days') | int %}
                 {% if rebulk_days != 0 %}
                 <tr>
@@ -657,6 +663,32 @@ views:
                 name: README
                 icon: mdi:book-open-variant
             title: YamBMS - Auto SoC Limit
+          - type: entities
+            entities:
+              - entity: switch.yambms_1_auto_heating
+                name: Auto Heating
+              - entity: sensor.yambms_1_heating_charge_start
+                name: Charge start
+              - entity: sensor.yambms_1_heating_charge_start_source
+                name: Charge start source
+              - entity: number.yambms_1_heating_charge_start_hour
+                name: Charge start hour
+              - entity: number.yambms_1_heating_fallback_hour
+                name: Fallback hour
+              - entity: number.yambms_1_heating_start_margin
+                name: Start margin
+              - entity: number.yambms_1_heating_max_duration
+                name: Max duration
+              - entity: number.yambms_1_heating_min_soc
+                name: Min SoC
+              - entity: number.yambms_1_heating_current_threshold
+                name: Current threshold
+              - type: weblink
+                url: >-
+                  https://github.com/Sleeper85/esphome-yambms/blob/main/documents/README/YamBMS_Auto_Heating.md
+                name: README
+                icon: mdi:book-open-variant
+            title: YamBMS - Auto Heating
           - type: entities
             entities:
               - entity: switch.yambms_1_automatic_eoc_current

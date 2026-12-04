@@ -1,0 +1,73 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# ESP32-S 4-relay board: ESP-32S module (= WROOM-32, 4 MB flash),
+# 4 relays switched by AO3400A low-side MOSFETs.
+#   CTRL1 GPIO16 -> relay 1     CTRL2 GPIO17 -> relay 2
+#   CTRL3 GPIO18 -> relay 3     CTRL4 GPIO19 -> relay 4
+# Relays are active high; 10k gate pull-downs keep them off during reset/flash.
+# J1 = GND / IO0 / RX / TX / EN: the programming header is also the RS485 port
+# (external TTL/RS485 module with automatic direction control), so UART0 is
+# uart_esp_1 and nothing else may write to it (no serial logger, no IDF or
+# bootloader log). The board has no user LED.
+
+substitutions:
+  board_chip: "ESP32"
+  board_name: "ESP32 Relay Board 4CH"
+  # Interfaces GPIOs
+  # uart_esp_1 (RS485 port on J1 = UART0)
+  tx_pin_1: '1'
+  rx_pin_1: '3'
+  # Relay outputs (active high)
+  relay_pin_1: '16'
+  relay_pin_2: '17'
+  relay_pin_3: '18'
+  relay_pin_4: '19'
+  # LOOP_TASK_STACK
+  loop_task_stack_size: "8192" # see LOOP_TASK_STACK.md before changing
+
+packages:
+  device_base: !include ../base/device_base.yaml
+  device_base_wifi: !include ../base/device_base_wifi.yaml
+  no_led_control: !include board_options_no_led_control.yaml
+
+esp32:
+  variant: esp32
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    # UART0 belongs to the RS485 bus: no ESP-IDF log output on it
+    log_level: NONE
+    sdkconfig_options:
+      # The bootloader log also goes to UART0 (needs a serial flash to take
+      # effect; OTA doesn't update the bootloader). The ROM boot message of
+      # the classic ESP32 can't be turned off in software.
+      CONFIG_BOOTLOADER_LOG_LEVEL_NONE: y
+    advanced:
+      loop_task_stack_size: ${loop_task_stack_size}
+
+wifi:
+  id: my_network
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  domain: !secret domain
+  reboot_timeout: 0s
+
+logger:
+  baud_rate: 0 # UART0 is the RS485 port

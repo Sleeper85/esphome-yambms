@@ -1,0 +1,466 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Auto Heating: decision logic of one pack. Don't include it directly: it is
+# included by the heater packages, which connect it to an output:
+#   bms_options_auto_heating_pad.yaml     heater pad on a heater node (Modbus)
+#   bms_options_auto_heating_switch.yaml  any ESPHome switch, e.g. a BMS heater
+# See documents/README/YamBMS_Auto_Heating.md
+#
+# Interface to the heater package (set by the heater package every cycle):
+#   bms<id>_var_heater_online  output reachable
+#   bms<id>_var_heater_manual  output overridden by hand (not under our control)
+#   bms<id>_var_heater_on      output actually on
+#   bms<id>_var_heater_cut     the output was switched off by someone else
+#                              while we wanted it on (e.g. the BMS heater guard)
+# Output of the logic: bms<id>_var_heat_want (the heater package switches the output).
+#
+# Modes (select "Heating mode"):
+#   Off                no heating
+#   Pre-heat           heat before today's charge start (once a day)
+#   Pre-heat + charge  pre-heat, and keep warm while the pack charges
+#   On charge          keep warm while the pack charges
+#   On discharge       keep warm while the pack discharges
+#   Always             keep warm
+# "Keep warm" = thermostat on the pack's min temperature: on below
+# target - hysteresis, off at target.
+
+substitutions:
+  # Charge/discharge state must hold this long before it counts (ms)
+  auto_heating_current_hold_ms: '60000'
+  # A heater switched on and found off for this long counts as cut (ms)
+  auto_heating_cut_delay_ms: '30000'
+
+globals:
+  # --- interface (set by the heater package) ---
+  - id: bms${bms_id}_var_heater_online
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: bms${bms_id}_var_heater_manual
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: bms${bms_id}_var_heater_on
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: bms${bms_id}_var_heater_cut
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # --- output ---
+  - id: bms${bms_id}_var_heat_want
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # --- state ---
+  # Pre-heat state: 0 Idle, 1 Heating, 2 Done. Restored, with its date, so a
+  # reboot doesn't restart a running pre-heat or repeat a finished one.
+  - id: bms${bms_id}_var_heat_pre_state
+    type: uint8_t
+    restore_value: yes
+    initial_value: '0'
+  - id: bms${bms_id}_var_heat_pre_day
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+  # Pre-heat start (epoch s), for the max duration
+  - id: bms${bms_id}_var_heat_pre_start
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+  # Last seen yambms reset generation
+  - id: bms${bms_id}_var_heat_reset_gen
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  # Thermostat (continuous modes) is heating
+  - id: bms${bms_id}_var_heat_thermo_on
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # Debounced charge/discharge state and the time the raw state started to differ
+  - id: bms${bms_id}_var_heat_charging
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: bms${bms_id}_var_heat_charging_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: bms${bms_id}_var_heat_discharging
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: bms${bms_id}_var_heat_discharging_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+select:
+  - platform: template
+    name: "Heating mode"
+    id: bms${bms_id}_heating_mode
+    device_id: bms_${bms_id}
+    options:
+      - "Off"
+      - "Pre-heat"
+      - "Pre-heat + charge"
+      - "On charge"
+      - "On discharge"
+      - "Always"
+    initial_option: "Off"
+    optimistic: true
+    restore_value: true
+    icon: mdi:radiator
+    entity_category: config
+
+number:
+  - platform: template
+    name: "Heating target temperature"
+    id: bms${bms_id}_heating_target
+    device_id: bms_${bms_id}
+    step: 0.5
+    min_value: 0
+    max_value: 30
+    restore_value: true
+    mode: "${yambms_input_number_mode}"
+    initial_value: 10
+    unit_of_measurement: '°C'
+    icon: mdi:thermometer-chevron-up
+    optimistic: true
+    entity_category: config
+  - platform: template
+    name: "Heating hysteresis"
+    id: bms${bms_id}_heating_hysteresis
+    device_id: bms_${bms_id}
+    step: 0.5
+    min_value: 0.5
+    max_value: 5
+    restore_value: true
+    mode: "${yambms_input_number_mode}"
+    initial_value: 1
+    unit_of_measurement: 'K'
+    icon: mdi:thermometer-lines
+    optimistic: true
+    entity_category: config
+  # How fast the heater warms the pack, used to plan the pre-heat start
+  - platform: template
+    name: "Heating rate"
+    id: bms${bms_id}_heating_rate
+    device_id: bms_${bms_id}
+    step: 0.1
+    min_value: 0.1
+    max_value: 10
+    restore_value: true
+    mode: "${yambms_input_number_mode}"
+    initial_value: 2
+    unit_of_measurement: 'K/h'
+    icon: mdi:thermometer-plus
+    optimistic: true
+    entity_category: config
+  # Heater off when the pack's max temperature reaches this
+  - platform: template
+    name: "Heating overheat limit"
+    id: bms${bms_id}_heating_overheat
+    device_id: bms_${bms_id}
+    step: 0.5
+    min_value: 5
+    max_value: 45
+    restore_value: true
+    mode: "${yambms_input_number_mode}"
+    initial_value: 15
+    unit_of_measurement: '°C'
+    icon: mdi:thermometer-alert
+    optimistic: true
+    entity_category: config
+
+binary_sensor:
+  # Actual state of the heater output
+  - platform: template
+    name: "Heater"
+    id: bms${bms_id}_heater
+    device_id: bms_${bms_id}
+    device_class: heat
+
+text_sensor:
+  # Off / Idle / Planned / Heating / Done / Manual / Overheat / Offline
+  - platform: template
+    name: "Heating status"
+    id: bms${bms_id}_heating_status
+    device_id: bms_${bms_id}
+    update_interval: never
+    icon: mdi:radiator
+  - platform: template
+    name: "Heating reason"
+    id: bms${bms_id}_heating_reason
+    device_id: bms_${bms_id}
+    update_interval: never
+    icon: mdi:information-outline
+    entity_category: diagnostic
+  # Planned pre-heat start, empty if none
+  - platform: template
+    name: "Heating planned start"
+    id: bms${bms_id}_heating_planned_start
+    device_id: bms_${bms_id}
+    device_class: timestamp
+    update_interval: never
+    icon: mdi:clock-start
+
+interval:
+  - interval: ${yambms_update_interval}
+    then:
+      - lambda: |-
+          enum { PRE_IDLE = 0, PRE_HEATING = 1, PRE_DONE = 2 };
+          enum { M_OFF = 0, M_PRE = 1, M_PRE_CHARGE = 2, M_CHARGE = 3, M_DISCHARGE = 4, M_ALWAYS = 5 };
+
+          const uint32_t now_ms = millis();
+          const size_t mode = id(bms${bms_id}_heating_mode).active_index().value_or(M_OFF);
+          const bool master = id(yambms${yambms_id}_switch_auto_heating).state;
+          const bool bms_online = id(bms${bms_id}_online_status).state;
+          const float t_min = id(bms${bms_id}_min_temperature).state;
+          const float t_max = id(bms${bms_id}_max_temperature).state;
+          const float target = id(bms${bms_id}_heating_target).state;
+          const float hyst = id(bms${bms_id}_heating_hysteresis).state;
+          const float rate = std::max(id(bms${bms_id}_heating_rate).state, 0.1f);
+          const float overheat = id(bms${bms_id}_heating_overheat).state;
+          const float thr = id(yambms${yambms_id}_heating_current_threshold).state;
+          const float current = id(bms${bms_id}_current).state;
+          const float total_current = id(yambms${yambms_id}_current).state;
+          const float soc = id(yambms${yambms_id}_battery_soc).state;
+          const float min_soc = id(yambms${yambms_id}_heating_min_soc).state;
+          const float margin_h = id(yambms${yambms_id}_heating_start_margin).state / 60.0f;
+          const float max_h = id(yambms${yambms_id}_heating_max_duration).state;
+          const bool time_valid = id(yambms${yambms_id}_var_heat_time_valid);
+          const uint32_t today = id(yambms${yambms_id}_var_heat_today);
+          const uint32_t charge_start = id(yambms${yambms_id}_var_heat_charge_start);
+          const uint32_t now_s = time_valid ? (uint32_t) id(my_time).now().timestamp : 0;
+
+          uint8_t &pre = id(bms${bms_id}_var_heat_pre_state);
+          bool &thermo = id(bms${bms_id}_var_heat_thermo_on);
+          bool want = false;
+          uint32_t planned = 0;
+          std::string status, reason;
+          char buf[64];
+
+          auto set_pre = [&](uint8_t s, const char *why) {
+            if (s == pre) return;
+            static const char *const names[] = {"Idle", "Heating", "Done"};
+            ESP_LOGI("auto_heating", "BMS %d: pre-heat %s -> %s (%s)", ${bms_id}, names[pre], names[s], why);
+            pre = s;
+            id(bms${bms_id}_var_heat_pre_day) = today;
+            if (s == PRE_HEATING) id(bms${bms_id}_var_heat_pre_start) = now_s;
+          };
+
+          // +-----------------------------------------------+
+          // | Re-arm: midnight or a new charge start        |
+          // +-----------------------------------------------+
+          if (id(bms${bms_id}_var_heat_reset_gen) != id(yambms${yambms_id}_var_heat_reset_gen))
+          {
+            id(bms${bms_id}_var_heat_reset_gen) = id(yambms${yambms_id}_var_heat_reset_gen);
+            if (pre == PRE_DONE) set_pre(PRE_IDLE, "re-armed");
+          }
+          // A restored Done from another day is stale
+          if (pre == PRE_DONE && time_valid && id(bms${bms_id}_var_heat_pre_day) != today)
+            set_pre(PRE_IDLE, "new day");
+
+          // +-----------------------------------------------+
+          // | Charge / discharge (debounced)                |
+          // +-----------------------------------------------+
+          // Charging also counts while the pack is blocked by the cold and the
+          // other packs charge: a blocked pack draws no current itself.
+          {
+            const bool blocked = !id(bms${bms_id}_charging_allowed).state && !std::isnan(t_min) && t_min < target;
+            const bool raw_chg = (!std::isnan(current) && current > thr) ||
+                                 (blocked && !std::isnan(total_current) && total_current > thr);
+            const bool raw_dis = !std::isnan(current) && current < -thr;
+            bool &chg = id(bms${bms_id}_var_heat_charging);
+            bool &dis = id(bms${bms_id}_var_heat_discharging);
+            uint32_t &chg_ms = id(bms${bms_id}_var_heat_charging_ms);
+            uint32_t &dis_ms = id(bms${bms_id}_var_heat_discharging_ms);
+            if (raw_chg == chg) chg_ms = now_ms;
+            else if (now_ms - chg_ms >= ${auto_heating_current_hold_ms}) { chg = raw_chg; chg_ms = now_ms; }
+            if (raw_dis == dis) dis_ms = now_ms;
+            else if (now_ms - dis_ms >= ${auto_heating_current_hold_ms}) { dis = raw_dis; dis_ms = now_ms; }
+          }
+          const bool charging = id(bms${bms_id}_var_heat_charging);
+          const bool discharging = id(bms${bms_id}_var_heat_discharging);
+          const bool soc_ok = charging || (!std::isnan(soc) && soc > min_soc);
+
+          // +-----------------------------------------------+
+          // | Decision                                      |
+          // +-----------------------------------------------+
+          // Offline / Manual only pause a running pre-heat: its state and start
+          // time are kept, so the max duration is not restarted.
+          if (!master || mode == M_OFF)
+          {
+            if (pre == PRE_HEATING) set_pre(PRE_IDLE, "off");
+            thermo = false;
+            status = "Off";
+            reason = master ? "Mode Off" : "Auto Heating off";
+          }
+          else if (!bms_online || std::isnan(t_min) || std::isnan(t_max))
+          {
+            thermo = false;
+            status = "Offline";
+            reason = "No BMS data";
+          }
+          else if (!id(bms${bms_id}_var_heater_online))
+          {
+            thermo = false;
+            status = "Offline";
+            reason = "Heater offline";
+          }
+          else if (id(bms${bms_id}_var_heater_manual))
+          {
+            thermo = false;
+            status = "Manual";
+            reason = "Heater not in Auto";
+          }
+          else if (t_max >= overheat)
+          {
+            if (pre == PRE_HEATING) set_pre(PRE_DONE, "overheat");
+            thermo = false;
+            status = "Overheat";
+            snprintf(buf, sizeof(buf), "Max temperature %.1f >= %.1f °C", t_max, overheat);
+            reason = buf;
+          }
+          else
+          {
+            const bool cut = id(bms${bms_id}_var_heater_cut);
+            const bool pre_mode = (mode == M_PRE || mode == M_PRE_CHARGE);
+
+            // --- Pre-heat ---
+            bool want_pre = false;
+            std::string pre_reason;
+            if (!pre_mode)
+            {
+              if (pre == PRE_HEATING) set_pre(PRE_IDLE, "mode changed");
+            }
+            else if (!time_valid)
+            {
+              // A running pre-heat waits (the state and its start time are kept)
+              pre_reason = "No time";
+            }
+            else if (pre == PRE_HEATING)
+            {
+              const float hours = (now_s - id(bms${bms_id}_var_heat_pre_start)) / 3600.0f;
+              if (t_min >= target) set_pre(PRE_DONE, "target reached");
+              else if (hours >= max_h) set_pre(PRE_DONE, "max duration");
+              else if (cut) set_pre(PRE_DONE, "heater switched off externally");
+              else if (charge_start == 0) set_pre(PRE_IDLE, "no charge today");
+              else if (!soc_ok) set_pre(PRE_IDLE, "SoC below limit");
+              else want_pre = true;
+              if (want_pre)
+              {
+                snprintf(buf, sizeof(buf), "Pre-heat for %.0f min", hours * 60.0f);
+                pre_reason = buf;
+              }
+            }
+            if (pre_mode && time_valid && pre == PRE_IDLE)
+            {
+              if (charge_start == 0) pre_reason = "No charge today";
+              else if (now_s >= charge_start) pre_reason = "Charge period started";
+              else if (t_min >= target) pre_reason = "At target";
+              else if (!soc_ok) pre_reason = "SoC below limit";
+              else
+              {
+                const float hours = std::min((target - t_min) / rate + margin_h, max_h);
+                planned = charge_start - (uint32_t) (hours * 3600.0f);
+                if (now_s >= planned)
+                {
+                  set_pre(PRE_HEATING, "planned start");
+                  want_pre = true;
+                  pre_reason = "Pre-heat started";
+                }
+                else
+                {
+                  auto pt = ESPTime::from_epoch_local(planned);
+                  snprintf(buf, sizeof(buf), "Start %02d:%02d, %.1f h", pt.hour, pt.minute, hours);
+                  pre_reason = buf;
+                }
+              }
+            }
+            if (pre_mode && pre == PRE_DONE && pre_reason.empty())
+              pre_reason = "Done today";
+
+            // --- Keep warm (thermostat) ---
+            bool cond = false;
+            const char *cond_txt = "";
+            switch (mode)
+            {
+              case M_PRE_CHARGE: case M_CHARGE: cond = charging; cond_txt = "charging"; break;
+              case M_DISCHARGE: cond = discharging; cond_txt = "discharging"; break;
+              case M_ALWAYS: cond = true; cond_txt = "always"; break;
+              default: break;
+            }
+            if (cut) thermo = false;
+            else if (t_min >= target) thermo = false;
+            else if (t_min < target - hyst) thermo = true;
+            const bool want_keep = cond && thermo && soc_ok;
+
+            want = want_pre || want_keep;
+
+            // --- Status ---
+            if (want)
+            {
+              status = "Heating";
+              if (want_pre) reason = pre_reason;
+              else
+              {
+                snprintf(buf, sizeof(buf), "Keep warm (%s)", cond_txt);
+                reason = buf;
+              }
+            }
+            else
+            {
+              if (planned != 0) status = "Planned";
+              else if (pre_mode && pre == PRE_DONE) status = "Done";
+              else status = "Idle";
+
+              if (!pre_reason.empty()) reason = pre_reason;
+              else if (mode != M_PRE && !soc_ok) reason = "SoC below limit";
+              else if (mode != M_PRE && !cond) { snprintf(buf, sizeof(buf), "Not %s", cond_txt); reason = buf; }
+              else if (cut) reason = "Heater switched off externally";
+              else if (t_min >= target - hyst) reason = "Warm enough";
+              else reason = "";
+            }
+          }
+
+          id(bms${bms_id}_var_heat_want) = want;
+
+          // +-----------------------------------------------+
+          // | Publish                                       |
+          // +-----------------------------------------------+
+          const bool on = id(bms${bms_id}_var_heater_on);
+          if (!id(bms${bms_id}_heater).has_state() || id(bms${bms_id}_heater).state != on)
+            id(bms${bms_id}_heater).publish_state(on);
+          if (id(bms${bms_id}_heating_status).state != status)
+          {
+            ESP_LOGI("auto_heating", "BMS %d: %s (%s)", ${bms_id}, status.c_str(), reason.c_str());
+            id(bms${bms_id}_heating_status).publish_state(status);
+          }
+          if (id(bms${bms_id}_heating_reason).state != reason)
+            id(bms${bms_id}_heating_reason).publish_state(reason);
+          std::string ts;
+          if (planned != 0)
+            ts = ESPTime::from_epoch_utc(planned).strftime("%Y-%m-%dT%H:%M:%SZ");
+          if (id(bms${bms_id}_heating_planned_start).state != ts)
+            id(bms${bms_id}_heating_planned_start).publish_state(ts);

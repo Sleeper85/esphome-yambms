@@ -552,6 +552,32 @@ views:
             title: YamBMS - Auto SoC Limit
           - type: entities
             entities:
+              - entity: switch.yambms_demo_auto_heating
+                name: Auto Heating
+              - entity: sensor.yambms_demo_heating_charge_start
+                name: Charge start
+              - entity: sensor.yambms_demo_heating_charge_start_source
+                name: Charge start source
+              - entity: number.yambms_demo_heating_charge_start_hour
+                name: Charge start hour
+              - entity: number.yambms_demo_heating_fallback_hour
+                name: Fallback hour
+              - entity: number.yambms_demo_heating_start_margin
+                name: Start margin
+              - entity: number.yambms_demo_heating_max_duration
+                name: Max duration
+              - entity: number.yambms_demo_heating_min_soc
+                name: Min SoC
+              - entity: number.yambms_demo_heating_current_threshold
+                name: Current threshold
+              - type: weblink
+                url: >-
+                  https://github.com/Sleeper85/esphome-yambms/blob/main/documents/README/YamBMS_Auto_Heating.md
+                name: README
+                icon: mdi:book-open-variant
+            title: YamBMS - Auto Heating
+          - type: entities
+            entities:
               - entity: switch.yambms_demo_automatic_eoc_current
                 name: Automatic EOC Current
               - type: conditional
@@ -706,6 +732,12 @@ views:
                 <tr>
                   <td>Automatic SoC Limit</td>
                   <td>{% set soc_status = states('sensor.yambms_demo_auto_soc_limit_status') %}{% if soc_status.startswith('Stop:') %}<font color="#FFC107">{{ states('number.yambms_demo_auto_soc_limit') }} % — {{ soc_status }}</font>{% elif soc_status == 'Run' %}<font color="#4CAF50">{{ states('number.yambms_demo_auto_soc_limit') }} % — {{ soc_status }}</font>{% else %}{{ states('number.yambms_demo_auto_soc_limit') }} % — {{ soc_status }}{% endif %}</td>
+                </tr>
+                {% endif %}
+                {% if is_state('switch.yambms_demo_auto_heating','on') %}
+                <tr>
+                  <td>Auto Heating</td>
+                  <td>{% set cs = states('sensor.yambms_demo_heating_charge_start') %}{% if as_timestamp(cs, none) is not none %}Charge start {{ as_timestamp(cs) | timestamp_custom('%H:%M') }}{% else %}No charge start{% endif %} — {{ states('sensor.yambms_demo_heating_charge_start_source') }}</td>
                 </tr>
                 {% endif %}
                 {% set rebulk_days = states('number.yambms_demo_rebulk_days') | int %}

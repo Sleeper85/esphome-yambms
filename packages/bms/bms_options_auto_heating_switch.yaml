@@ -1,0 +1,131 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Auto Heating for one pack, heated by an ESPHome switch, e.g. the heater of
+# the BMS itself (bms_combine_modbus_client_heating_switch.yaml on a multi-node
+# setup). Needs yambms_auto_heating.yaml (part of yambms.yaml).
+#
+# vars:
+#   bms_id:     the heated pack
+#   switch_id:  the switch, e.g. 'bms3_heating'
+#
+# The switch is only switched off if Auto Heating switched it on ("owned"),
+# because a BMS may heat on its own (e.g. while charging). If the switch goes
+# off while Auto Heating wants it on (BMS heater guard), that counts as "cut":
+# the pre-heat is Done and the thermostat waits for the next cold phase. The
+# switch is reachable while the BMS is online.
+
+substitutions:
+  # Repeat an unconfirmed command after this time (ms)
+  auto_heating_switch_repeat_ms: '10000'
+
+packages:
+  auto_heating_logic: !include bms_options_auto_heating.yaml
+
+globals:
+  # Auto Heating switched the heater on (restored: still ours after a reboot)
+  - id: bms${bms_id}_var_heater_owned
+    type: bool
+    restore_value: yes
+    initial_value: 'false'
+  # The heater was seen on since it was switched on
+  - id: bms${bms_id}_var_heater_seen_on
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  # Time (ms) the heater was last seen on, or switched on
+  - id: bms${bms_id}_var_heater_on_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  # Time (ms) of the last command
+  - id: bms${bms_id}_var_heater_cmd_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+interval:
+  - interval: ${yambms_update_interval}
+    then:
+      - lambda: |-
+          auto *sw = id(${switch_id});
+          const bool online = id(bms${bms_id}_online_status).state;
+          const bool state = sw->state;
+          const bool want = id(bms${bms_id}_var_heat_want);
+          const uint32_t now = millis();
+          bool &owned = id(bms${bms_id}_var_heater_owned);
+          bool &seen_on = id(bms${bms_id}_var_heater_seen_on);
+          bool &cut = id(bms${bms_id}_var_heater_cut);
+
+          id(bms${bms_id}_var_heater_online) = online;
+          id(bms${bms_id}_var_heater_manual) = false;
+          id(bms${bms_id}_var_heater_on) = online && state;
+          if (!online) return;
+
+          if (state) { seen_on = true; id(bms${bms_id}_var_heater_on_ms) = now; }
+
+          if (want)
+          {
+            if (cut) return;  // waits until the logic stops wanting heat
+            if (!owned)
+            {
+              if (state) return;  // already heating on its own: not ours
+              ESP_LOGI("auto_heating", "BMS %d: turning on ${switch_id}", ${bms_id});
+              owned = true;
+              seen_on = state;
+              id(bms${bms_id}_var_heater_on_ms) = now;
+              id(bms${bms_id}_var_heater_cmd_ms) = now;
+              sw->turn_on();
+            }
+            else if (!state)
+            {
+              if (seen_on)
+              {
+                // Was on, now off for the cut delay: switched off by someone else
+                if ((now - id(bms${bms_id}_var_heater_on_ms)) >= ${auto_heating_cut_delay_ms})
+                {
+                  ESP_LOGI("auto_heating", "BMS %d: ${switch_id} was switched off externally", ${bms_id});
+                  cut = true;
+                }
+              }
+              else if ((now - id(bms${bms_id}_var_heater_cmd_ms)) >= ${auto_heating_switch_repeat_ms})
+              {
+                // Not confirmed yet: repeat
+                id(bms${bms_id}_var_heater_cmd_ms) = now;
+                sw->turn_on();
+              }
+            }
+          }
+          else
+          {
+            cut = false;
+            if (!owned) return;  // not ours: leave it alone
+            if (!state)
+            {
+              owned = false;
+              seen_on = false;
+              return;
+            }
+            if ((now - id(bms${bms_id}_var_heater_cmd_ms)) >= ${auto_heating_switch_repeat_ms})
+            {
+              ESP_LOGI("auto_heating", "BMS %d: turning off ${switch_id}", ${bms_id});
+              id(bms${bms_id}_var_heater_cmd_ms) = now;
+              sw->turn_off();
+            }
+          }
