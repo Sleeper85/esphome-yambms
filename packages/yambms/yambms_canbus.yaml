@@ -472,17 +472,20 @@ canbus:
                 std::string serial, firmware;
                 auto identity = id(yambms${yambms_id}_var_bms_identity).find(bms);
                 if (identity != id(yambms${yambms_id}_var_bms_identity).end()) identity->second(serial, firmware);
-                // Firmware: the first two numbers of the version string as major.minor
-                // ("Z02T13A" -> 2.13, "V19.05" -> 19.05); else 2.13, as an EG4-LL on Z02T13
+                // Firmware: the last two numbers of the version string as major.minor
+                // ("Z02T13" -> 2.13, "15.41" -> 15.41, JK-B "10.XW_S10.07" -> 10.07, the
+                // software part after the hardware one); else 2.13, as an EG4-LL on Z02T13
                 // reports, because the inverter may ignore a pack reporting 0.0
                 int fw[2] = {2, 13}, found[2] = {0, 0}, n = 0;
-                for (size_t i = 0; i < firmware.size() && n < 2;) {
+                for (size_t i = 0; i < firmware.size();) {
                   if (!isdigit((unsigned char) firmware[i])) { i++; continue; }
                   int v = 0;
                   while (i < firmware.size() && isdigit((unsigned char) firmware[i])) v = std::min(v * 10 + (firmware[i++] - '0'), 256);
-                  found[n++] = v;
+                  found[0] = found[1];
+                  found[1] = v;
+                  n++;
                 }
-                if (n == 2 && found[0] <= 255 && found[1] <= 255 && (found[0] || found[1])) {
+                if (n >= 2 && found[0] <= 255 && found[1] <= 255 && (found[0] || found[1])) {
                   fw[0] = found[0];
                   fw[1] = found[1];
                 }

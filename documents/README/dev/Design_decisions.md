@@ -255,7 +255,8 @@ EG4 FlexBOSS.
 - **Two constants come from the captures**: `0xC0` in group 0 byte 7, whose meaning is not
   decoded, and firmware `2.13` in group 4, because the inverter may ignore a pack reporting `0.0`.
   Keep them. `2.13` is the fallback: a BMS identity with a version string replaces it with the
-  first two numbers of that string, never with `0.0`.
+  last two numbers of that string, never with `0.0`. The last two, not the first two: a JK-B
+  reports the hardware version before the software one (`10.XW_S10.07` is 10.07, not 10.10).
 - **The per-pack alarm bytes (group 0, bytes 0 to 3) are sent as `0`.** Their bit mapping is not
   decoded yet. Bank alarms still go out on `0x359`, and `YB_SNAP_ERRORS` is already in the
   snapshot for when the mapping is known.

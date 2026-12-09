@@ -77,7 +77,8 @@ YamBMS answers with seven frames per BMS, `0x400 + 0x20 × group + (bms_id − 1
 sent group by group like a real EG4 master: pack count and capacity, limits, voltage / current /
 SOC / SOH / cycles, max/min temperature and cell voltage with their sensor and cell numbers,
 the firmware version, and a name. The name is the BMS serial number and the firmware is the
-first two numbers of its version string (`V19.05` → 19.05) for the BMS packages that read them:
+last two numbers of its version string (`15.41` → 15.41, `10.XW_S10.07` → 10.07) for the BMS
+packages that read them:
 JK RS485 Modbus (full, standard and minimal) and JK-B RS485 Modbus (standard) for both, EG4 LL-V2
 (full) for the firmware only, because its serial number is the same on every pack. Any other BMS
 is sent as `Battery_ID_NN` with firmware 2.13 (what an EG4-LL on Z02T13 reports). The per-pack alarm
