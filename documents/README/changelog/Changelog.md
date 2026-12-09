@@ -6,7 +6,7 @@
 ![GitHub forks](https://img.shields.io/github/forks/Sleeper85/esphome-yambms)
 ![GitHub watchers](https://img.shields.io/github/watchers/Sleeper85/esphome-yambms)
 
-* CANBUS 2.8.1 : The EG4 answer to `0x405` sends the temperature sensor number of each pack (4, not 104), and, for the BMS packages that read them, the BMS serial number as the pack name and the last two numbers of its version string as firmware ; JK RS485 Modbus (full, standard and minimal) and JK-B RS485 Modbus (standard) send both, EG4 LL-V2 (full) the firmware only, any other BMS keeps `Battery_ID_NN` and 2.13, see [documentation](../YamBMS_functions.md#eg4-per-pack-data-can-protocol-eg4)
+* CANBUS 2.8.1 : The EG4 answer to `0x405` sends the temperature sensor number of each pack (4, not 104), and, for the BMS packages that read them, the BMS serial number as the pack name and the last two numbers of its version string as firmware ; JK RS485 Modbus (full, standard and minimal) and JK-B RS485 Modbus (standard) send both, EG4 LL-V2 (full) the firmware only, any other BMS keeps `Battery_ID_NN` and 2.13 ; after a boot the first answer waits up to 60 s for the serial numbers, see [documentation](../YamBMS_functions.md#eg4-per-pack-data-can-protocol-eg4)
 
 * CANBUS 2.8.0 : New `EG4` CAN protocol : the `LuxPower` frames, `EG4-LL` in `0x35E`, and the per-pack answer to the EG4 inverter's `0x405` request, with the new `canbus_reported_packs` var to choose the BMS a bus answers for, see [documentation](../YamBMS_functions.md#eg4-per-pack-data-can-protocol-eg4)
 

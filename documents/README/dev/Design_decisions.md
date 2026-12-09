@@ -246,7 +246,11 @@ EG4 FlexBOSS.
   (CAN IDs `0x402`, `0x422`...), even when BMS 2 is absent. Group 0 byte 4 carries the number of
   packs actually in the answer.
 - **Groups 5 and 6 are the pack name**, 16 bytes of ASCII, NUL padded: the serial number from the
-  BMS identity, else `Battery_ID_NN`.
+  BMS identity, else `Battery_ID_NN`. The inverter may take a name change for a new pack, so the
+  first `0x405` after a boot is not answered while a BMS whose identity reads a serial number
+  (the identity function returns `true`) has not read it yet; after 60 s it is answered anyway,
+  with `Battery_ID_NN` for those. Only the first answer waits: a BMS that comes online later is
+  not held.
 - **Group 4 sends the sensor number, not the YamBMS temperature sensor id.** YamBMS numbers
   temperature sensors `bms_id × 100 + sensor`; the inverter shows the byte as is, so `104` would
   read as sensor 104. The encoder sends the value modulo 100.

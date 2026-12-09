@@ -81,7 +81,9 @@ last two numbers of its version string (`15.41` → 15.41, `10.XW_S10.07` → 10
 packages that read them:
 JK RS485 Modbus (full, standard and minimal) and JK-B RS485 Modbus (standard) for both, EG4 LL-V2
 (full) for the firmware only, because its serial number is the same on every pack. Any other BMS
-is sent as `Battery_ID_NN` with firmware 2.13 (what an EG4-LL on Z02T13 reports). The per-pack alarm
+is sent as `Battery_ID_NN` with firmware 2.13 (what an EG4-LL on Z02T13 reports). After a boot,
+the first answer waits until those BMS have read their serial number, at most 60 s, so a pack does
+not show up as `Battery_ID_NN` and get renamed on the next answer. The per-pack alarm
 bytes are sent as 0 for now (their bit mapping is not decoded yet); bank alarms still go out in
 `0x359`. A BMS that cannot
 be combined (for example an offline BMS) is left out. Pack numbers are fixed by `bms_id`: BMS 3 is

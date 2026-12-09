@@ -32,7 +32,8 @@ esphome:
     - priority: 600
       then:
         - lambda: |-
-            id(yambms${yambms_id}_var_bms_identity)[${bms_id}] = [](std::string &serial, std::string &firmware) {
+            id(yambms${yambms_id}_var_bms_identity)[${bms_id}] = [](std::string &serial, std::string &firmware) -> bool {
               serial = ${ ('id(bms' ~ bms_id ~ '_' ~ bms_serial_sensor ~ ').state') if (bms_serial_sensor | default('')) else 'std::string()' };
               firmware = ${ ('id(bms' ~ bms_id ~ '_' ~ bms_firmware_sensor ~ ').state') if (bms_firmware_sensor | default('')) else 'std::string()' };
+              return ${ 'true' if (bms_serial_sensor | default('')) else 'false' };
             };
