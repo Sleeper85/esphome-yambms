@@ -78,9 +78,9 @@ sent group by group like a real EG4 master: pack count and capacity, limits, vol
 SOC / SOH / cycles, max/min temperature and cell voltage with their sensor and cell numbers,
 the firmware version, and a name. The name is the BMS serial number and the firmware is the
 first two numbers of its version string (`V19.05` → 19.05) for the BMS packages that read them:
-JK RS485 Modbus (full and standard) for both, EG4 LL-V2 (full) for the firmware only, because its
-serial number is the same on every pack. Any other BMS is sent as `Battery_ID_NN` with firmware
-2.13 (what an EG4-LL on Z02T13 reports). The per-pack alarm
+JK RS485 Modbus (full, standard and minimal) for both, EG4 LL-V2 (full) for the firmware only,
+because its serial number is the same on every pack. Any other BMS is sent as `Battery_ID_NN`
+with firmware 2.13 (what an EG4-LL on Z02T13 reports). The per-pack alarm
 bytes are sent as 0 for now (their bit mapping is not decoded yet); bank alarms still go out in
 `0x359`. A BMS that cannot
 be combined (for example an offline BMS) is left out. Pack numbers are fixed by `bms_id`: BMS 3 is
