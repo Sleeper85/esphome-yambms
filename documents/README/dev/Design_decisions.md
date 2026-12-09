@@ -170,8 +170,8 @@ and does all the encoding.
 The serial number and the firmware version are text, so they are not in the snapshot. A BMS
 package that reads them includes `packages/bms/bms_identity.yaml`, which registers a second
 function in `yambms${yambms_id}_var_bms_identity` (same key, same priority) filling two
-`std::string`. It names the text sensors as suffixes of `bms${bms_id}_`, `''` for one it does not
-have. A BMS that is not in that map has no identity, and the protocol keeps its defaults.
+`std::string`. It names the text sensors as suffixes of `bms${bms_id}_`, and leaves out the var of one it
+does not have. A BMS that is not in that map has no identity, and the protocol keeps its defaults.
 
 - **Only a value that tells packs apart is a serial.** The EG4 LL-V2 `serial_number` (ZTR) is the
   same on every pack, so the EG4 package registers its firmware only. Do not pass it as a serial.
