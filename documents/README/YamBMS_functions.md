@@ -76,11 +76,18 @@ EG4 inverters ask the battery for per-pack data with `can_id 0x405` (about once 
 YamBMS answers with seven frames per BMS, `0x400 + 0x20 × group + (bms_id − 1)`, 11 ms apart and
 sent group by group like a real EG4 master: pack count and capacity, limits, voltage / current /
 SOC / SOH / cycles, max/min temperature and cell voltage with their sensor and cell numbers,
-firmware 2.13 (what an EG4-LL on Z02T13 reports), and the name `Battery_ID_NN`. The per-pack alarm
+the firmware version, and a name. The name is the BMS serial number and the firmware is the
+last two numbers of its version string (`15.41` → 15.41, `10.XW_S10.07` → 10.07) for the BMS
+packages that read them:
+JK RS485 Modbus (full, standard and minimal) and JK-B RS485 Modbus (standard) for both, EG4 LL-V2
+(full) for the firmware only, because its serial number is the same on every pack. Any other BMS
+is sent as `Battery_ID_NN` with firmware 2.13 (what an EG4-LL on Z02T13 reports). After a boot,
+the first answer waits until those BMS have read their serial number, at most 60 s, so a pack does
+not show up as `Battery_ID_NN` and get renamed on the next answer. The per-pack alarm
 bytes are sent as 0 for now (their bit mapping is not decoded yet); bank alarms still go out in
 `0x359`. A BMS that cannot
 be combined (for example an offline BMS) is left out. Pack numbers are fixed by `bms_id`: BMS 3 is
-always sent as pack 3 (`Battery_ID_03`), whether or not BMS 2 is present.
+always sent as pack 3, whether or not BMS 2 is present.
 
 To answer only some BMS on a bus, set `canbus_reported_packs` on that bus's `yambms_canbus.yaml`
 include as a list of `bms_id`, e.g. `canbus_reported_packs: '{1,2,5}'`. Default `'{0}'`: all BMS.

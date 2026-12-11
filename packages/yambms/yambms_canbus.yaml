@@ -1,5 +1,5 @@
-# Updated : 2026.12.02
-# Version : 2.8.0
+# Updated : 2026.12.09
+# Version : 2.8.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -103,6 +103,16 @@ globals:
   # EG4 0x405 answer queued for sending: (can_id, data)
   - id: canbus${canbus_id}_eg4_burst
     type: std::vector<std::pair<uint32_t, std::array<uint8_t, 8>>>
+  # EG4 0x405: when the first answer was held for a serial number not read yet (0 = not held),
+  # and whether an answer has gone out since boot
+  - id: canbus${canbus_id}_eg4_hold_since_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: canbus${canbus_id}_eg4_answered
+    type: bool
+    restore_value: no
+    initial_value: "false"
   # BMS (bms_id) reported pack by pack on this bus, for the protocols that do it (EG4 for now),
   # e.g. '{1,2,5}'; '{0}' = all
   - id: canbus${canbus_id}_reported_packs
@@ -438,6 +448,7 @@ canbus:
                 if (std::isnan(value)) value = 0;
                 m[at] = (uint8_t) lroundf(std::min(std::max(value, 0.0f), hi));
               };
+              bool missing_serial = false;                    // a BMS that reads one has not yet
               auto encode = [&](int bms, const Snapshot &s, Frames &f) {
                 for (auto &frame : f) frame.fill(0);
                 // Group 0: bytes 0-3 alarms, byte 4 pack count (set below), capacity 1 Ah,
@@ -462,19 +473,53 @@ canbus:
                 put16(f[3].data(), 2, s[${YB_SNAP_MIN_TEMP}] * 10, -32768, 32767);
                 put16(f[3].data(), 4, s[${YB_SNAP_MAX_CELL_V}] * 1000, 0, 65535);
                 put16(f[3].data(), 6, s[${YB_SNAP_MIN_CELL_V}] * 1000, 0, 65535);
-                // Group 4: sensor / cell numbers; firmware minor, major; then FF 00
-                put8(f[4].data(), 0, s[${YB_SNAP_MAX_TEMP_SENSOR}], 255);
-                put8(f[4].data(), 1, s[${YB_SNAP_MIN_TEMP_SENSOR}], 255);
+                // Group 4: sensor / cell numbers; firmware minor, major; then FF 00.
+                // YamBMS numbers temperature sensors bms_id x 100 + sensor: send the sensor only.
+                put8(f[4].data(), 0, std::fmod(s[${YB_SNAP_MAX_TEMP_SENSOR}], 100.0f), 255);
+                put8(f[4].data(), 1, std::fmod(s[${YB_SNAP_MIN_TEMP_SENSOR}], 100.0f), 255);
                 put8(f[4].data(), 2, s[${YB_SNAP_MAX_CELL}], 255);
                 put8(f[4].data(), 3, s[${YB_SNAP_MIN_CELL}], 255);
-                f[4][4] = 13;  // Firmware 2.13, as an EG4-LL on Z02T13 reports; the inverter
-                f[4][5] = 2;   // may ignore a pack reporting 0.0
+                // Serial number and firmware of the BMS, when its package registers them
+                std::string serial, firmware;
+                auto identity = id(yambms${yambms_id}_var_bms_identity).find(bms);
+                bool has_serial = false;
+                if (identity != id(yambms${yambms_id}_var_bms_identity).end()) has_serial = identity->second(serial, firmware);
+                // Firmware: the last two numbers of the version string as major.minor
+                // ("Z02T13" -> 2.13, "15.41" -> 15.41, JK-B "10.XW_S10.07" -> 10.07, the
+                // software part after the hardware one); else 2.13, as an EG4-LL on Z02T13
+                // reports, because the inverter may ignore a pack reporting 0.0
+                int fw[2] = {2, 13}, found[2] = {0, 0}, n = 0;
+                for (size_t i = 0; i < firmware.size();) {
+                  if (!isdigit((unsigned char) firmware[i])) { i++; continue; }
+                  int v = 0;
+                  while (i < firmware.size() && isdigit((unsigned char) firmware[i])) v = std::min(v * 10 + (firmware[i++] - '0'), 256);
+                  found[0] = found[1];
+                  found[1] = v;
+                  n++;
+                }
+                if (n >= 2 && found[0] <= 255 && found[1] <= 255 && (found[0] || found[1])) {
+                  fw[0] = found[0];
+                  fw[1] = found[1];
+                }
+                f[4][4] = fw[1];
+                f[4][5] = fw[0];
                 f[4][6] = 0xFF;
-                // Groups 5 and 6: name "Battery_" + "ID_NN", NUL padded
-                memcpy(f[5].data(), "Battery_", 8);
-                char name[9];
-                snprintf(name, sizeof(name), "ID_%02d", bms);
-                memcpy(f[6].data(), name, strlen(name));
+                // Groups 5 and 6: the serial number (printable ASCII, up to 16 characters),
+                // else "Battery_ID_NN"; NUL padded
+                std::string name;
+                for (char c : serial)
+                  if (c >= 0x20 && c < 0x7F) name += c;
+                while (!name.empty() && name.back() == ' ') name.pop_back();
+                while (!name.empty() && name.front() == ' ') name.erase(0, 1);
+                if (name.size() > 16) name.resize(16);
+                if (name.empty() && has_serial) missing_serial = true;
+                if (name.empty()) {
+                  char fallback[17];
+                  snprintf(fallback, sizeof(fallback), "Battery_ID_%02d", bms);
+                  name = fallback;
+                }
+                memcpy(f[5].data(), name.data(), std::min<size_t>(name.size(), 8));
+                if (name.size() > 8) memcpy(f[6].data(), name.data() + 8, name.size() - 8);
               };
 
               // Encode every pack first: a BMS that cannot be combined is left out entirely.
@@ -488,6 +533,20 @@ canbus:
                 packs.emplace_back(bms, Frames{});
                 encode(bms, s, packs.back().second);
               }
+              // At boot, hold the first answer until every BMS that reads a serial number has it
+              // (the JK info frame comes a few seconds after the cell data), so the inverter does
+              // not see a Battery_ID_NN pack renamed on the next answer. At most 60 s, then
+              // Battery_ID_NN is sent for the ones still missing.
+              if (missing_serial && !id(canbus${canbus_id}_eg4_answered)) {
+                auto &since = id(canbus${canbus_id}_eg4_hold_since_ms);
+                if (since == 0) since = millis();
+                if (millis() - since < 60000) {
+                  ESP_LOGI("canbus", "EG4: 0x405 held until the BMS serial numbers are read (%u s at most)",
+                           (unsigned) ((60000 - (millis() - since)) / 1000));
+                  return;
+                }
+              }
+              id(canbus${canbus_id}_eg4_answered) = true;
               // Group 0 byte 4 is the number of packs in the answer
               for (auto &pack : packs) pack.second[0][4] = (uint8_t) packs.size();
               // Same order as a real EG4 master: group by group, packs in order within each group.
