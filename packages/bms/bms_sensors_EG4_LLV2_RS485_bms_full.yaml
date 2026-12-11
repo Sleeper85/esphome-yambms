@@ -1,5 +1,5 @@
-# Updated : 2026.11.19
-# Version : 2.0.8
+# Updated : 2026.12.09
+# Version : 2.0.9
 # GitHub  : https://github.com/RAR/esphome-eg4-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -375,6 +375,7 @@ text_sensor:
       device_id: bms_${bms_id}
       name: "model"
     firmware_version:
+      id: bms${bms_id}_firmware_version
       device_id: bms_${bms_id}
       name: "version"
     serial_number:
