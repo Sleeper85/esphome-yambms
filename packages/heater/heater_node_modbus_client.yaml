@@ -1,0 +1,96 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Modbus client (master side) of a heater node (heater_node_modbus_server.yaml).
+# Include it once per heater node on the main YamBMS node; the pads are used by
+# bms_options_auto_heating_pad.yaml. Polling the node also feeds its watchdog.
+#
+# vars:
+#   heater_node_id:    1-9, Modbus address 15<heater_node_id>
+#   heater_node_name:  name of the sub-device, e.g. 'Heater node 1'
+
+globals:
+  # Node answered since the last offline event
+  - id: heater_node${heater_node_id}_var_online
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+esphome:
+  devices:
+    - id: heater_node_${heater_node_id}
+      name: "${heater_node_name}"
+      relation: via
+
+modbus_controller:
+  - id: modbus_controller_heater_node${heater_node_id}
+    modbus_id: modbus_client_${modbus_id}
+    setup_priority: -10
+    address: 15${heater_node_id}
+    update_interval: ${modbus_update_interval}
+    max_cmd_retries: 1
+    offline_skip_updates: 5
+    on_online:
+      then:
+        - logger.log: "Heater node ${heater_node_id} modbus server back online !"
+    on_offline:
+      then:
+        - logger.log: "Heater node ${heater_node_id} modbus server goes offline !"
+        - lambda: |-
+            id(heater_node${heater_node_id}_var_online) = false;
+            id(heater_node${heater_node_id}_online_status).publish_state(false);
+
+binary_sensor:
+  - platform: template
+    name: "Online status"
+    id: heater_node${heater_node_id}_online_status
+    device_id: heater_node_${heater_node_id}
+    device_class: connectivity
+    entity_category: diagnostic
+  # Status flags bit2: the node's watchdog cleared the requests since the last request write
+  - platform: modbus_controller
+    modbus_controller_id: modbus_controller_heater_node${heater_node_id}
+    name: "Watchdog tripped"
+    id: heater_node${heater_node_id}_watchdog_tripped
+    device_id: heater_node_${heater_node_id}
+    entity_category: diagnostic
+    register_type: holding
+    address: 0x0022
+    bitmask: 0x0004
+
+sensor:
+  # Register map version: also used as the "node answers" signal
+  - platform: modbus_controller
+    modbus_controller_id: modbus_controller_heater_node${heater_node_id}
+    name: "Register map version"
+    id: heater_node${heater_node_id}_register_map_version
+    device_id: heater_node_${heater_node_id}
+    entity_category: diagnostic
+    register_type: holding
+    address: 0x0026
+    value_type: U_WORD
+    accuracy_decimals: 0
+    on_value:
+      then:
+        - lambda: |-
+            if (!id(heater_node${heater_node_id}_var_online))
+            {
+              id(heater_node${heater_node_id}_var_online) = true;
+              id(heater_node${heater_node_id}_online_status).publish_state(true);
+            }
