@@ -1,5 +1,5 @@
-# Updated : 2026.11.07
-# Version : 1.5.1
+# Updated : 2026.12.17
+# Version : 1.5.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -36,6 +36,10 @@ esphome:
             char hex[65];
             hasher.get_hex(hex);
             id(yambms${yambms_id}_node_id_hash).publish_state(std::string(hex, 32));
+
+# The node ID hash uses sha256::SHA256. Since ESPHome 2026.12 the OTA
+# component only loads sha256 when a password is set, so load it here.
+sha256:
 
 text_sensor:
   # +--------------------------------------+
