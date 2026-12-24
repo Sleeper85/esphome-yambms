@@ -1,5 +1,5 @@
-# Updated : 2026.02.03
-# Version : 1.1.3
+# Updated : 2026.12.24
+# Version : 1.1.4
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -19,7 +19,8 @@
 
 ############################ Remote Packages Example ###########################
 
-# This is not a working YAML but just code ready to copy into your main YAML.
+# This is not a working YAML but just code ready to copy into
+# YamBMS_Remote_Packages_modbus_server_example.yaml, the template of a Modbus server node.
 
 ################################################################################
 
@@ -39,6 +40,7 @@ packages:
         vars:
           modbus_role: 'server' # client / server
           modbus_uart_id: 'uart_esp_1' # RS485 board
+          modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
       # Shunt 1
       - path: 'packages/shunt/shunt_modbus_Victron_SmartShunt_UART.yaml'
         vars:
