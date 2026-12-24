@@ -248,6 +248,7 @@ Uncomment the options you need. Boards with a screen also need their display pac
     vars:
       modbus_role: 'client' # client / server
       modbus_uart_id: 'uart_esp_1' # RS485 board
+      modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
 
   shunt1: !include
     file: packages/shunt/shunt_combine_modbus_client.yaml # a Shunt connected to a node of the RS485 bus
@@ -282,6 +283,7 @@ Uncomment the options you need. Boards with a screen also need their display pac
     vars:
       modbus_role: 'server' # client / server
       modbus_uart_id: 'uart_esp_1' # RS485 board
+      modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
 
   shunt1: !include
     file: packages/shunt/shunt_modbus_Victron_SmartShunt_UART.yaml
@@ -315,6 +317,7 @@ Uncomment the options you need. Boards with a screen also need their display pac
     vars:
       modbus_role: 'server' # client / server
       modbus_uart_id: 'uart_esp_1' # RS485 board
+      modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
 
   bms2: !include
     file: packages/bms/bms_modbus_JK_BLE_standard.yaml

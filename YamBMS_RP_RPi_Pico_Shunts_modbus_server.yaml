@@ -1,4 +1,4 @@
-# Updated : 2026.11.20
+# Updated : 2026.12.24
 # Version : 1.8.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -17,9 +17,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
 
-######################## YamBMS Local Packages Version #########################
+######################## YamBMS Remote Packages Version ########################
 
-# You need to copy the `packages` folder into the same folder as this YAML in order to compile it.
+# You can compile this YAML directly without the `packages` folder.
+# The packages will be automatically downloaded from GitHub.
 # Don't forget to configure your WiFi credentials in the secrets.yaml
 
 ################################################################################
@@ -53,7 +54,7 @@ substitutions:
 # | Packages                             |
 # +--------------------------------------+
 
-# PLEASE READ : https://github.com/Sleeper85/esphome-yambms/blob/main/documents/README/YamBMS_LP_YAML.md
+# PLEASE READ : https://github.com/Sleeper85/esphome-yambms/blob/main/documents/README/YamBMS_RP_YAML.md
 
 packages:
   remote_packages:
@@ -73,7 +74,7 @@ packages:
         vars:
           modbus_role: 'server' # client / server
           modbus_uart_id: 'uart_1' # RS485 board
-          modbus_baud_rate: '19200' # 9600 / 19200 / 11520
+          modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
 
       # shunt1
       - path: packages/shunt/shunt_modbus_Victron_SmartShunt_UART_minimal.yaml

@@ -17,6 +17,9 @@ inverter over CAN or RS485 (PYLON / SMA / Victron / LuxPower). All the logic liv
 
 - **`YamBMS_Local_Packages_example.yaml`** / **`YamBMS_Remote_Packages_example.yaml`** — starting
   templates.
+- **`YamBMS_Remote_Packages_modbus_server_example.yaml`** — starting template of a Modbus server
+  node in a multi-node setup. It only reads BMS / Shunts for the YamBMS node, without YamBMS nor
+  inverter link.
 - **`yambms_config.yaml`** — Modbus substitutions shared between several nodes in a multi-node
   setup.
 - **`yambms_custom.yaml`** — snippets meant to be copy-pasted into the main YAML (extra switches

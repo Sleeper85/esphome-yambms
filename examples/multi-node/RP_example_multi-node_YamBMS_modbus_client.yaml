@@ -1,5 +1,5 @@
-# Updated : 2026.01.24
-# Version : 1.1.4
+# Updated : 2026.12.24
+# Version : 1.1.5
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -35,6 +35,7 @@ packages:
         vars:
           modbus_role: 'client' # client / server
           modbus_uart_id: 'uart_esp_1' # RS485 board
+          modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
       # Shunt 1
       - path: 'packages/shunt/shunt_combine_modbus_client.yaml'
         vars:

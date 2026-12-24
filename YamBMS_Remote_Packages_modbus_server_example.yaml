@@ -1,0 +1,233 @@
+# Updated : 2026.12.24
+# Version : 1.8.2
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+######################## YamBMS Remote Packages Version ########################
+
+# You can compile this YAML directly without the `packages` folder.
+# The packages will be automatically downloaded from GitHub.
+# Don't forget to configure your WiFi credentials in the secrets.yaml
+
+################################################################################
+
+####################### YamBMS Modbus Server Node (multi-node) #################
+
+# This YAML is for a node that only reads BMS / Shunt / Balancer and makes them
+# available over Modbus to the YamBMS node, which is the Modbus client.
+# It does not run YamBMS and has no link to the inverter: use
+# YamBMS_Remote_Packages_example.yaml for the YamBMS node.
+#
+# - Use the `bms_modbus_*` / `shunt_modbus_*` packages here, and the matching
+#   `bms_combine_modbus_client.yaml` / `shunt_combine_modbus_client.yaml` on the YamBMS node.
+# - The `bms_id` / `shunt_id` sets the Modbus server address (`bms_id` for a BMS, `20` followed
+#   by the `shunt_id` for a Shunt, e.g. 201): it must be the same on this node and on the YamBMS node.
+# - The Modbus link settings (baud rate...) must be the same on every node.
+#
+# Multi-node examples : https://github.com/Sleeper85/esphome-yambms/tree/main/examples/multi-node/
+
+################################################################################
+
+# If needed, configure a static IP here
+# wifi:
+#   manual_ip:
+#     static_ip: 192.168.0.85
+#     gateway: 192.168.0.1
+#     subnet: 255.255.255.0
+#     dns1: 8.8.8.8
+#     dns2: 8.8.4.4
+
+logger:
+  level: INFO # VERBOSE / DEBUG / INFO / WARN
+  # baud_rate: 115200 # Send logs to the `hardware_uart` USB output (this consumes a UART interface)
+  # hardware_uart: UART0 # UART0 / USB_SERIAL_JTAG
+
+ota:
+  - platform: esphome
+
+# Uncomment:
+# API: to monitor entities via Home Assistant
+# MQTT: to monitor entities via another system
+# Neither: to monitor entities only via `web_server` or nothing
+
+api:
+  reboot_timeout: 0s
+
+# mqtt:
+#   broker: !secret mqtt_host
+#   username: !secret mqtt_username
+#   password: !secret mqtt_password
+#   id: mqtt_client
+
+# +--------------------------------------+
+# | Global Settings                      |
+# +--------------------------------------+
+substitutions:
+  # This project uses the `sub-device` function of ESPHome to prefix entity names.
+  # This allows to group entities into logical devices that appear separately in Home Assistant.
+  hostname: 'yambms-modbus-server-1' # Name of your ESPHome node registered on the IP network (DNS name must be unique)
+  friendly_name : 'YamBMS Modbus Server 1' # Name of your board (prefix for board entities)
+  # +--------------------------------------+
+  # | Shunt Settings                       |
+  # +--------------------------------------+
+  shunt_update_interval: '3s'  # frequency at which Shunt data is refreshed
+  # +--------------------------------------+
+  # | BMS Settings                         |
+  # +--------------------------------------+
+  bms_update_interval: '3s'    # frequency at which BMS data is refreshed, going below '3s' can cause problems
+  # +--------------------------------------+
+  # | Health & LED Assignment Logs         |
+  # +--------------------------------------+
+  enable_led_logging: 'false'     # Set to true to see if an led is assigned to a component correctly, logged every 60 seconds
+  enable_health_logging: 'false'  # Set to true to see if component health for all component instances, logged every 60 seconds
+  # +--------------------------------------+
+  # | Advanced options                     |
+  # +--------------------------------------+
+  # Increase the `loop_task_stack_size` value for a large number of BMS
+  # See https://github.com/Sleeper85/esphome-yambms/blob/main/documents/README/LOOP_TASK_STACK.md before changing
+  loop_task_stack_size: "8192" # 8192 / 16384 / 32768 bytes
+
+
+
+# +--------------------------------------+
+# | Packages                             |
+# +--------------------------------------+
+
+# PLEASE READ : https://github.com/Sleeper85/esphome-yambms/blob/main/documents/README/YamBMS_RP_YAML.md
+
+packages:
+  remote_packages:
+    url: https://github.com/Sleeper85/esphome-yambms
+    ref: main
+    refresh: 60min
+    files:
+
+  # +------------------------------------------------------------------------------+
+  # | >>> UNCOMMENT YOUR BOARD
+  # | >>> ONLY ONE BOARD !
+  # +------------------------------------------------------------------------------+
+
+      - path: 'packages/board/board_ESP32_Generic.yaml'
+      # - path: 'packages/board/board_ESP32_Atom-Lite.yaml'
+      # - path: 'packages/board/board_ESP32_DevKit-V1.yaml'
+      # - path: 'packages/board/board_ESP32_EVB.yaml'
+      # - path: 'packages/board/board_ESP32_iBMS_CAN_RS485_V3.3.yaml'
+      # - path: 'packages/board/board_ESP32_LilyGo-T-CAN485.yaml'
+      # - path: 'packages/board/board_ESP32-C3_DevKitM-1.yaml'
+      # - path: 'packages/board/board_ESP32-C3_ETH01-EVO.yaml'
+      # - path: 'packages/board/board_ESP32-C3_FlipC3.yaml'
+      # - path: 'packages/board/board_ESP32-S3_Generic.yaml'
+      # - path: 'packages/board/board_ESP32-S3_AtomS3-Lite.yaml'
+      # - path: 'packages/board/board_ESP32-S3_AtomS3.yaml'
+      # - path: 'packages/board/board_ESP32-S3_AtomS3R.yaml'
+      # - path: 'packages/board/board_ESP32-S3_DevKitC-1_LED-38.yaml'
+      # - path: 'packages/board/board_ESP32-S3_DevKitC-1_LED-48.yaml'
+      # - path: 'packages/board/board_ESP32-S3_LilyGo-T-Connect.yaml'
+      # - path: 'packages/board/board_ESP32-S3_LilyGo-T-Connect-Pro.yaml'
+      # - path: 'packages/board/board_ESP32-S3_WS-ETH.yaml'
+      # - path: 'packages/board/board_ESP32-S3_WS-RS485-CAN.yaml'
+      # - path: 'packages/board/board_ESP32-S3_WS-Touch-LCD-4.3.yaml'
+      # - path: 'packages/board/board_ESP32-S3_WS-Touch-LCD-7.yaml'
+      # - path: 'packages/board/board_ESP32-S3_XIAO.yaml'
+      # - path: 'packages/board/board_ESP32-S3_YBoard.yaml'
+
+      #   vars:
+      #     server_status_led_id: 'virtual_status_light' # led used to show status. Default = esp_light, set specific led or set to 'virtual_status_light' to disable
+      #     network_status_led_id: 'virtual_status_light' # led used to show status. Default = esp_light, set specific led or set to 'virtual_status_light' to disable
+
+  # +------------------------------------------------------------------------------+
+  # | >>> Board Options
+  # | >>> Uncomment your interfaces and options
+  # +------------------------------------------------------------------------------+
+
+      # PSRAM octal 80Mhz
+      # - path: 'packages/board/board_options_PSRAM_octal_80Mhz.yaml'
+
+      # WiFi AP @ 192.168.4.1
+      # - path: 'packages/board/board_options_wifi_ap.yaml'
+
+      # Captive Portal @ 192.168.4.1
+      # - path: 'packages/board/board_options_captive_portal.yaml'
+
+
+
+  # +------------------------------------------------------------------------------+
+  # | >>> Modbus server
+  # | >>> Link to the YamBMS node (Modbus client)
+  # +------------------------------------------------------------------------------+
+
+      - path: 'packages/board/board_options_itf_modbus.yaml'
+        vars:
+          modbus_role: 'server'        # client / server
+          modbus_uart_id: 'uart_esp_1' # UART connected to the YamBMS node
+          modbus_baud_rate: '19200'    # 9600 / 19200 / 115200 ; the same on every node
+          # uart_flow_control_pin: ${talk_pin} # RS485 boards with a flow_control_pin, e.g. WS-RS485-CAN
+
+
+
+  # +------------------------------------------------------------------------------+
+  # | >>> BMS / Balancer / Shunt
+  # +------------------------------------------------------------------------------+
+
+  # Import at least one BMS or Shunt, with the `bms_modbus_*` / `shunt_modbus_*` packages.
+  # The `bms_id` / `shunt_id` must match the ones of the YamBMS node, they set the Modbus server addresses.
+
+  # >>> Copy your BMS / Balancer / Shunt packages here
+  # >>> You can find examples at this address :
+  # >>> https://github.com/Sleeper85/esphome-yambms/tree/main/examples/multi-node/
+  # >>> All the server packages are in these folders (`bms_modbus_*` / `shunt_modbus_*`) :
+  # >>> https://github.com/Sleeper85/esphome-yambms/tree/main/packages/bms/
+  # >>> https://github.com/Sleeper85/esphome-yambms/tree/main/packages/shunt/
+  # >>> An RS485 BMS also needs its bus package, which declares the UART, e.g. `bms_combine_PACE_RS485_modbus.yaml`.
+
+
+
+  # +------------------------------------------------------------------------------+
+  # | >>> YamBMS / CAN bus to Inverter / RS485 bus to Inverter
+  # +------------------------------------------------------------------------------+
+
+  # Not used on a Modbus server node: YamBMS and the inverter links run on the YamBMS node
+
+
+
+  # +------------------------------------------------------------------------------+
+  # | >>> DEBUG ( logger level must be DEBUG )
+  # +------------------------------------------------------------------------------+
+
+      - path: packages/base/device_debug_ESP32.yaml
+      # - path: packages/base/device_debug_ESP32_PSRAM.yaml
+        vars:
+          debug_name: 'Debug'
+          debug_update_interval: '5s'
+          # Size of your PSRAM in bits
+          # 8Mb='8388608' | 6Mb='6291456' | 4Mb='4194304' | 2Mb='2097152' | NoPSRAM='0'
+          debug_psram_size: '8388608'
+
+
+
+  # +------------------------------------------------------------------------------+
+  # | >>> Add your custom packages below
+  # +------------------------------------------------------------------------------+
+
+  # Custom packages
+  # yambms_custom: !include yambms_custom.yaml
+
+# +------------------------------------------------------------------------------+
+# | >>> Add your custom YAML below
+# +----- -------------------------------------------------------------------------+
+
+# Custom YAML

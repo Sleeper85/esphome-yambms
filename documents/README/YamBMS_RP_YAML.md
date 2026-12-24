@@ -252,6 +252,11 @@ Uncomment the options you need. Boards with a screen also need their display pac
 > [!IMPORTANT]
 > The BMS/Shunt IDs of the `modbus client` must match exactly with the BMS/Shunt IDs of the `modbus server` as in the example below.
 
+> [!TIP]
+> A `modbus server` node does not run YamBMS and has no link to the inverter. Start it from
+> [YamBMS_Remote_Packages_modbus_server_example.yaml](../../YamBMS_Remote_Packages_modbus_server_example.yaml),
+> and the YamBMS node (`modbus client`) from [YamBMS_Remote_Packages_example.yaml](../../YamBMS_Remote_Packages_example.yaml).
+
 ### YamBMS modbus client `node1`
 
 ```YAML
@@ -260,6 +265,7 @@ Uncomment the options you need. Boards with a screen also need their display pac
         vars:
           modbus_role: 'client' # client / server
           modbus_uart_id: 'uart_esp_1' # RS485 board
+          modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
       # Shunt 1
       - path: 'packages/shunt/shunt_combine_modbus_client.yaml'
         vars:
@@ -290,6 +296,7 @@ Uncomment the options you need. Boards with a screen also need their display pac
         vars:
           modbus_role: 'server' # client / server
           modbus_uart_id: 'uart_esp_1' # RS485 board
+          modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
       # Shunt 1
       - path: 'packages/shunt/shunt_modbus_Victron_SmartShunt_UART.yaml'
         vars:
@@ -320,6 +327,7 @@ Uncomment the options you need. Boards with a screen also need their display pac
         vars:
           modbus_role: 'server' # client / server
           modbus_uart_id: 'uart_esp_1' # RS485 board
+          modbus_baud_rate: '19200' # 9600 / 19200 / 115200 ; the same on every node
       # BMS 2
       - path: 'packages/bms/bms_modbus_JK_BLE_standard.yaml'
         vars:
