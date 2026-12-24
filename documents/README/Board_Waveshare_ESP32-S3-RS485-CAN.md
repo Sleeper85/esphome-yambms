@@ -96,7 +96,7 @@ The RS485 interface is **isolated** and clearly labeled on the board.
 **RS485 GPIO Pins (Internal):**
 - **TX (GPIO17)**: RS485 transmit data
 - **RX (GPIO18)**: RS485 receive data  
-- **EN (GPIO21)**: RS485 transceiver enable (automatic switching) `talk_in`
+- **EN (GPIO21)**: RS485 transceiver direction (DE/RE), used as the UART `flow_control_pin` (`talk_pin` in YamBMS)
 
 **RS485 Terminal Block Pinout:**
 The RS485 port typically has a **2-pin screw terminal block**:
@@ -105,7 +105,7 @@ The RS485 port typically has a **2-pin screw terminal block**:
 
 **RS485 Features:**
 - **Isolated interface** to avoid external signal interference
-- **Automatic transceiver mode switching** (no manual DE/RE control needed)
+- **No automatic direction switching**: `uart_flow_control_pin: ${talk_pin}` is required on the package that uses the RS485 UART, otherwise nothing is transmitted
 - Supports RS485 Modbus and other industrial protocols
 - **LED indicators**: 
   - Green LED: Lights up when RS485 transmits data
@@ -148,7 +148,7 @@ To connect an RS485 device to the RS485 port:
 
 **RS485 Best Practices:**
 - **Always connect the ground (GND)** to provide a common reference between devices
-- The board features **automatic transceiver mode switching**, no manual control needed
+- The transceiver direction is not switched automatically: set `uart_flow_control_pin: ${talk_pin}` (see the note at the top of this page)
 - RS485 polarity matters: if communication fails, try swapping A and B connections
 - Use twisted pair cable (recommended) to reduce noise and interference
 - The **isolation protects** the ESP32-S3 from high-voltage interference on the RS485 bus
