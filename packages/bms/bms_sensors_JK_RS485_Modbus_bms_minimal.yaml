@@ -1,5 +1,5 @@
-# Updated : 2026.12.09
-# Version : 1.3.9
+# Updated : 2026.12.25
+# Version : 1.4.0
 # GitHub  : https://github.com/txubelaxu/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -248,6 +248,10 @@ text_sensor:
     errors:
       device_id: bms_${bms_id}
       name: "errors"
+    errors_bitmask_hex:
+      id: bms${bms_id}_errors_bitmask_hex
+      device_id: bms_${bms_id}
+      name: "errors bitmask hex"
     total_runtime_formatted:
       device_id: bms_${bms_id}
       name: "total runtime formatted"
