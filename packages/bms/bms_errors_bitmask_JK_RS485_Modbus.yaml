@@ -1,5 +1,5 @@
-# Updated : 2025.12.22
-# Version : 1.1.5
+# Updated : 2026.12.25
+# Version : 1.1.6
 # GitHub  : https://github.com/syssi/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -18,7 +18,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
 
   # +----------------------------------------+
-  # | JK RS485 Modbus Errors Bitmask (24bit) |
+  # | JK RS485 Modbus Errors Bitmask (32bit) |
   # +----------------------------------------+
 
   # Bit 0     Wire resistance                              0000 0000 0000 0001         0x0001
@@ -45,6 +45,10 @@
   # Bit 21    Battery Over Temp Alarm            0010 0000 0000 0000 0000 0000       0x200000
   # Bit 22    Temperature sensor anomaly         0100 0000 0000 0000 0000 0000       0x400000
   # Bit 23    PLCModule anomaly                  1000 0000 0000 0000 0000 0000       0x800000
+  # Bit 24    SCP release failed                                                    0x1000000
+  # Bit 25    Discharge OCP II                                                      0x2000000
+  # Bit 26    Discharge OCP III                                                     0x4000000
+  # Bit 27    Discharge undertemperature alarm                                      0x8000000
 
   # +--------------------------------------+
   # | YamBMS Errors Bitmask (16bit)        |
@@ -80,7 +84,12 @@ sensor:
         - throttle: 10s
         - delta: 1
     lambda: |-
-      uint32_t bms_errors_bitmask = id(bms${bms_id}_errors_bitmask).state;
+      // NaN means no data (boot, BMS offline). Converting it to an integer is
+      // undefined and sets every bit on the ESP32-S3, i.e. almost every alarm.
+      // Pass NaN on, so that can_be_combined keeps this BMS uncombined.
+      const float raw_errors_bitmask = id(bms${bms_id}_errors_bitmask).state;
+      if (std::isnan(raw_errors_bitmask)) return NAN;
+      uint32_t bms_errors_bitmask = raw_errors_bitmask;
       uint16_t yambms_errors_bitmask = 0;
 
       if (bms_errors_bitmask > 0)
@@ -94,17 +103,23 @@ sensor:
         if (bms_errors_bitmask & 0x0040) yambms_errors_bitmask |= 0x0100;
         if (bms_errors_bitmask & 0x0080) yambms_errors_bitmask |= 0x0400;
         if (bms_errors_bitmask & 0x0100) yambms_errors_bitmask |= 0x0020;
-        if (bms_errors_bitmask & 0x0200) yambms_errors_bitmask |= 0x0010;
+        if (bms_errors_bitmask & 0x0200) yambms_errors_bitmask |= 0x0040;
         if (bms_errors_bitmask & 0x0400) yambms_errors_bitmask |= 0x0800;
         if (bms_errors_bitmask & 0x0800) yambms_errors_bitmask |= 0x0004;
         if (bms_errors_bitmask & 0x1000) yambms_errors_bitmask |= 0x0004;
         if (bms_errors_bitmask & 0x2000) yambms_errors_bitmask |= 0x0080;
         if (bms_errors_bitmask & 0x4000) yambms_errors_bitmask |= 0x0400;
         if (bms_errors_bitmask & 0x8000) yambms_errors_bitmask |= 0x0008;
-        if (bms_errors_bitmask & 0x10000) yambms_errors_bitmask |= 0x0800;
-        if (bms_errors_bitmask & 0x20000) yambms_errors_bitmask |= 0x0800;
+        if (bms_errors_bitmask & 0x10000) yambms_errors_bitmask |= 0x0200;
+        if (bms_errors_bitmask & 0x20000) yambms_errors_bitmask |= 0x0200;
+        if (bms_errors_bitmask & 0x100000) yambms_errors_bitmask |= 0x0200;
         if (bms_errors_bitmask & 0x200000) yambms_errors_bitmask |= 0x0008;
         if (bms_errors_bitmask & 0x400000) yambms_errors_bitmask |= 0x0800;
+        if (bms_errors_bitmask & 0x800000) yambms_errors_bitmask |= 0x0800;
+        if (bms_errors_bitmask & 0x1000000) yambms_errors_bitmask |= 0x0400;
+        if (bms_errors_bitmask & 0x2000000) yambms_errors_bitmask |= 0x0080;
+        if (bms_errors_bitmask & 0x4000000) yambms_errors_bitmask |= 0x0080;
+        if (bms_errors_bitmask & 0x8000000) yambms_errors_bitmask |= 0x0010;
       }
 
       return yambms_errors_bitmask;
