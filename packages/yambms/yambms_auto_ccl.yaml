@@ -1,5 +1,5 @@
-# Updated : 2026.10.04
-# Version : 1.3.4
+# Updated : 2026.11.29
+# Version : 1.3.5
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -48,6 +48,13 @@ substitutions:
   # Keeps the charger from seeing a 0 A request from this function. '0' allows 0 A.
   # Other limits (Auto EOC, Current Taper, charging not allowed, ...) can still request less.
   auto_ccl_min_current: '1'
+  # Fastest rise (A/s) of the Auto CCL after a cut. Cuts are always applied at once.
+  # Near the end of the curve a few A per mV, plus the delay of the inverter and of
+  # the BMS readings, make a fast rise overshoot: the CCL then cycles up and down
+  # every minute or two. A slow rise (e.g. '0.1') damps it, but after a large cut
+  # the CCL also needs longer to come back (6 A per min at 0.1 A/s).
+  # '0' = no limit (rise of 15% of the gap, at least 1 A per update).
+  auto_ccl_max_increase_rate: '0'
 
 switch:
   - platform: template
@@ -99,14 +106,14 @@ interval:
             static float max_cell_v_avg = NAN;
             static uint32_t last_run_ms = 0;
             const uint32_t now = millis();
+            const float dt = (now - last_run_ms) / 1000.0f;   // s since the last run
+            last_run_ms = now;
             const float tau = ${auto_ccl_max_cell_v_tau};
             if (isnan(max_cell_v_avg) || tau <= 0.0f) {
               max_cell_v_avg = max_cell_v;
             } else {
-              const float dt = (now - last_run_ms) / 1000.0f;
               max_cell_v_avg += (max_cell_v - max_cell_v_avg) * std::min(1.0f, dt / tau);
             }
-            last_run_ms = now;
             max_cell_v = std::max(max_cell_v_avg, max_cell_v - (float) ${auto_ccl_max_cell_v_guard});
 
             float cell_bulk_v = (bulk_v / cell_count);
@@ -163,7 +170,14 @@ interval:
                if (step < min_amp_increase_step) {
                    step = min_amp_increase_step;
                }
-               
+
+               // Limit the rise rate (A/s), see auto_ccl_max_increase_rate
+               // dt is capped at 10s, so a gap in the runs (missing data) gives no jump
+               const float max_rate = ${auto_ccl_max_increase_rate};
+               if (max_rate > 0.0f) {
+                   step = std::min(step, max_rate * std::min(std::max(dt, 0.0f), 10.0f));
+               }
+
                // Calculate output
                if (step > gap) {
                    current_output = delta;
@@ -173,7 +187,10 @@ interval:
             }
 
             // Update global
-            current_output = round(current_output * 10.0f) / 10.0f;
-            output_id = current_output;
+            // With a rise rate limit the internal value is kept unrounded, so steps
+            // below 0.05 A per update (short update interval) still add up
+            if (${auto_ccl_max_increase_rate} <= 0.0f)
+              current_output = round(current_output * 10.0f) / 10.0f;
+            output_id = round(current_output * 10.0f) / 10.0f;
             id(yambms${yambms_id}_var_charge_current_step)++;
           }
