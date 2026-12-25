@@ -1,5 +1,5 @@
 # Updated : 2026.12.25
-# Version : 1.1.6
+# Version : 1.1.7
 # GitHub  : https://github.com/syssi/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -49,6 +49,7 @@
   # Bit 25    Discharge OCP II                                                      0x2000000
   # Bit 26    Discharge OCP III                                                     0x4000000
   # Bit 27    Discharge undertemperature alarm                                      0x8000000
+  # Bit 28    GPS remote lock                                                      0x10000000
 
   # +--------------------------------------+
   # | YamBMS Errors Bitmask (16bit)        |
@@ -84,12 +85,18 @@ sensor:
         - throttle: 10s
         - delta: 1
     lambda: |-
-      // NaN means no data (boot, BMS offline). Converting it to an integer is
-      // undefined and sets every bit on the ESP32-S3, i.e. almost every alarm.
-      // Pass NaN on, so that can_be_combined keeps this BMS uncombined.
-      const float raw_errors_bitmask = id(bms${bms_id}_errors_bitmask).state;
-      if (std::isnan(raw_errors_bitmask)) return NAN;
-      uint32_t bms_errors_bitmask = raw_errors_bitmask;
+      // Read the hex text sensor, not the errors_bitmask float: a float holds
+      // 24 bits exactly, so with bit 24 or above set its low bits are rounded,
+      // which can hide an alarm or raise one that is not active.
+      // No state yet (boot), "Offline" or any value that is not "0x" followed
+      // by 8 hexadecimal digits means no data. Pass NaN on, so that
+      // can_be_combined keeps this BMS uncombined.
+      if (!id(bms${bms_id}_errors_bitmask_hex).has_state()) return NAN;
+      const std::string &hex = id(bms${bms_id}_errors_bitmask_hex).state;
+      if (hex.size() != 10 || hex.compare(0, 2, "0x") != 0) return NAN;
+      char *end = nullptr;
+      uint32_t bms_errors_bitmask = (uint32_t) strtoul(hex.c_str() + 2, &end, 16);
+      if (end != hex.c_str() + hex.size()) return NAN;
       uint16_t yambms_errors_bitmask = 0;
 
       if (bms_errors_bitmask > 0)
@@ -120,6 +127,7 @@ sensor:
         if (bms_errors_bitmask & 0x2000000) yambms_errors_bitmask |= 0x0080;
         if (bms_errors_bitmask & 0x4000000) yambms_errors_bitmask |= 0x0080;
         if (bms_errors_bitmask & 0x8000000) yambms_errors_bitmask |= 0x0010;
+        if (bms_errors_bitmask & 0x10000000) yambms_errors_bitmask |= 0x0000;   // GPS remote lock
       }
 
       return yambms_errors_bitmask;
