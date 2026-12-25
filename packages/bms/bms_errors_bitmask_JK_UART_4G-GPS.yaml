@@ -1,5 +1,5 @@
-# Updated : 2025.12.22
-# Version : 1.1.5
+# Updated : 2026.12.25
+# Version : 1.1.6
 # GitHub  : https://github.com/syssi/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -72,7 +72,12 @@ sensor:
         - throttle: 10s
         - delta: 1
     lambda: |-
-      uint16_t bms_errors_bitmask = id(bms${bms_id}_errors_bitmask).state;
+      // NaN means no data (boot, BMS offline). Converting it to an integer is
+      // undefined and sets every bit on the ESP32-S3, i.e. almost every alarm.
+      // Pass NaN on, so that can_be_combined keeps this BMS uncombined.
+      const float raw_errors_bitmask = id(bms${bms_id}_errors_bitmask).state;
+      if (std::isnan(raw_errors_bitmask)) return NAN;
+      uint16_t bms_errors_bitmask = raw_errors_bitmask;
       uint16_t yambms_errors_bitmask = 0;
 
       if (bms_errors_bitmask > 0)
