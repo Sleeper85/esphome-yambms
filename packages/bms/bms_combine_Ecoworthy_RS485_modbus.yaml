@@ -1,5 +1,5 @@
-# Updated : 2026.11.05
-# Version : 1.0.2
+# Updated : 2026.12.26
+# Version : 1.0.3
 # GitHub  : https://github.com/RAR/esphome-ecoworthy-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -32,7 +32,7 @@ substitutions:
   ecoworthy_modbus_id: modbus_ecoworthy
 
 external_components:
-  - source: github://RAR/esphome-ecoworthy-bms@v1.0.0
+  - source: github://RAR/esphome-ecoworthy-bms@v1.0.2
     refresh: 0s
 
 packages:
