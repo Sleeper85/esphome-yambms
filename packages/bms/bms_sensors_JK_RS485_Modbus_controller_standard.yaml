@@ -30,11 +30,16 @@
 #   - RS485-1 (UART1) ports, wired as one bus: recommended. Their protocol is set
 #     from the JK app, and the RS485-2 parallel bus stays free for a JK master or a
 #     JK sniffer (tested with a jk_rs485_sniffer reading RS485-2 at the same time).
+#     A passive RJ45 splitter with all its ports in parallel makes the packs one bus
+#     (tested with four packs): one patch cable from each pack's RS485-1 jack. It
+#     connects all eight pins of the packs together, not only the RS485 pair.
 #   - RS485-2 (UART2) parallel bus: only with no JK master (no pack at DIP 0) and no
 #     jk_rs485 component on it. Not tested. With JK firmware >= V19.10, UART2 may not
 #     switch to protocol 001 (see BMS_JK-PB.md).
 # On RS485-2 a pack at DIP 0 is the JK master and cannot be read. Whether UART1
-# answers at address 0 is not verified, so keep every pack read here at 1-15.
+# answers at address 0 is not verified: modbus_controller refuses address 0 unless
+# allow_broadcast_read is set, which this package does not do. Keep every pack read
+# here at 1-15.
 # JK-PB packs miss most requests sent right after another pack's reply (10 of 12
 # at 0.3 ms, measured through a gateway): give the modbus hub a turnaround_time
 # (50ms works). Each update sends three requests per pack, about 70 ms each with

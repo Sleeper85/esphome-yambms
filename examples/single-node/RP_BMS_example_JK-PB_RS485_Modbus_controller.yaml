@@ -46,6 +46,8 @@
       # Bus : the packs' RS485-1 (UART1) ports wired as one bus, UART1 protocol 001
       # "JK BMS RS485 Modbus V1.0" (115200), every pack at DIP 1-15, and this node is the
       # only master on that bus. RS485-2 stays free for a JK master or a JK sniffer.
+      # A passive RJ45 splitter with all its ports in parallel makes the packs one bus :
+      # one patch cable from each pack's RS485-1 jack (it connects all eight pins, not only RS485).
       # Through an RS485-to-Ethernet gateway instead : see bms_combine_JK_RS485_Modbus_controller_standard.yaml
       - path: 'packages/board/board_options_itf_modbus.yaml'
         vars:
