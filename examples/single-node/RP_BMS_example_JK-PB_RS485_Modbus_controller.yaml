@@ -1,5 +1,5 @@
 # Updated : 2026.12.26
-# Version : 1.0.0
+# Version : 1.0.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -53,7 +53,7 @@
         vars:
           modbus_uart_id: 'uart_esp_1'
           modbus_role: 'client'
-          modbus_id: '1' # hub id modbus_client_1
+          modbus_id: '1' # hub id modbus_client_1, the default of the BMS packages
           modbus_baud_rate: '115200'
           modbus_turnaround_time: '50ms' # JK-PB packs miss a request sent right after another pack's reply
       # BMS 1
@@ -62,25 +62,21 @@
           bms_id: '1' # must be a number
           bms_name: 'JK-BMS 1'
           bms_address: '0x01' # BMS 1 DIP switch
-          jk_modbus_id: 'modbus_client_1'
       # BMS 2
       - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
         vars:
           bms_id: '2' # must be a number
           bms_name: 'JK-BMS 2'
           bms_address: '0x02' # BMS 2 DIP switch
-          jk_modbus_id: 'modbus_client_1'
       # BMS 3
       - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
         vars:
           bms_id: '3' # must be a number
           bms_name: 'JK-BMS 3'
           bms_address: '0x03' # BMS 3 DIP switch
-          jk_modbus_id: 'modbus_client_1'
       # BMS 4
       - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
         vars:
           bms_id: '4' # must be a number
           bms_name: 'JK-BMS 4'
           bms_address: '0x04' # BMS 4 DIP switch
-          jk_modbus_id: 'modbus_client_1'

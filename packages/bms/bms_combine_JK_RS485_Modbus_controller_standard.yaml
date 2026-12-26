@@ -1,5 +1,5 @@
 # Updated : 2026.12.26
-# Version : 1.0.0
+# Version : 1.0.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -35,7 +35,7 @@
 #     vars:
 #       modbus_uart_id: 'uart_esp_1'
 #       modbus_role: 'client'
-#       modbus_id: '1'                  # hub id modbus_client_1
+#       modbus_id: '1'                  # hub id modbus_client_1, the default of jk_modbus_id
 #       modbus_baud_rate: '115200'
 #       modbus_turnaround_time: '50ms'  # JK-PB packs miss a request sent right after another pack's reply
 #
@@ -60,7 +60,8 @@
 #       bms_id: '1'
 #       bms_name: 'JK-BMS 1'
 #       bms_address: '0x01'             # pack DIP address, 1-15
-#       jk_modbus_id: 'modbus_client_1' # or modbus_jk
+#       # jk_modbus_id: 'modbus_jk'     # optional, modbus_client_1 by default: set it for a
+#                                       # gateway hub or another hub (modbus_client_2...)
 
 packages:
   bms_sensors: !include bms_sensors_JK_RS485_Modbus_controller_standard.yaml

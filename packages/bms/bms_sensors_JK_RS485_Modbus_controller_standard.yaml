@@ -1,5 +1,5 @@
 # Updated : 2026.12.26
-# Version : 1.0.0
+# Version : 1.0.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -68,7 +68,7 @@ packages:
 
 modbus_controller:
   - id: jk_pb_bms${bms_id}
-    modbus_id: ${jk_modbus_id}
+    modbus_id: ${jk_modbus_id | default('modbus_client_1')}
     address: ${bms_address}
     setup_priority: -10
     update_interval: ${bms_update_interval}
