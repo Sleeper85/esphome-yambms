@@ -708,6 +708,32 @@ select does change at runtime. So a protocol that does not run at 500 kbps canno
 select alone: the user must also set `canbus_bitrate`. Any such protocol needs a `Note` in
 `yambms_brand_registry.yaml` that says so.
 
+## The network is picked by the board, from `board_network`
+
+**Files:** `packages/board/board_options_network_*.yaml`,
+`packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml`
+
+A board that runs either on WiFi or on a W5500 module has one board file, not one per network. It
+imports `board_options_network_${board_network}.yaml`, and the user picks the network in the
+`vars:` of the board, above `server_status_led_id` and `network_status_led_id`. What belongs to the
+board, its pins and fixes such as the T-2CAN MCP2515 reset in `on_boot`, then exists once.
+
+Pass `board_network` in the `vars:` of the board include: the file name is resolved when the board
+file is loaded.
+
+### The board declares the pins, the package has no default
+
+`board_options_network_W5500.yaml` reads the `w5500_*` substitutions, and the board file declares
+them. The wiring belongs to the board, not to the user, and the package cannot know it, so it has no
+default. With `wifi` those substitutions are unused, which is harmless.
+
+### `board_network` defaults to `wifi`, unlike `canbus_platform`
+
+`canbus_platform` has no default because a wrong platform is valid configuration on the wrong pins,
+and it fails silently on the wire. A wrong network is not silent: the node never joins the network,
+which shows at the first flash over USB. `wifi` is also what a board file declared before it had
+the var.
+
 ## Empirical constants
 
 Some constants were found by trial on real hardware and must not be rounded or harmonised.

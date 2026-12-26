@@ -50,6 +50,11 @@ The `board_options_itf_canbus_*.yaml` files follow the same rule: `yambms_canbus
 Deye top packages import the one named by their `canbus_platform` var (`esp32_can`, `mcp2515`, or
 `external` for a node declared elsewhere).
 
+The `board_options_network_*.yaml` files are imported by the board file, from its `board_network`
+var: `wifi` by default, or `W5500`. The board declares the pins the network package reads. Only the
+LilyGo T-2CAN works this way so far, the other boards still declare their network in their own
+file.
+
 ### `bms/`, `shunt/`, `balancer/`
 
 All three follow the same layered scheme, per brand and protocol:
