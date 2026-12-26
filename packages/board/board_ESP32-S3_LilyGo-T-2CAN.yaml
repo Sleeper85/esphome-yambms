@@ -1,5 +1,5 @@
 # Updated : 2026.12.26
-# Version : 1.0.0
+# Version : 1.0.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -34,12 +34,20 @@ substitutions:
   spi_miso_pin: '13'
   mcp2515_cs_pin: '10'
   mcp2515_clock: '16MHz'
+  # board_network: 'W5500' : W5500 module on the two QWIIC connectors, SCS on TX and MISO on RX.
+  # INT and RST stay unconnected (the driver polls).
+  w5500_clk_pin: '1'
+  w5500_mosi_pin: '2'
+  w5500_miso_pin: '44'
+  w5500_cs_pin: '43'
+  w5500_clock_speed: '20MHz'
   # LOOP_TASK_STACK
   loop_task_stack_size: "8192" # see LOOP_TASK_STACK.md before changing
 
 packages:
   device_base: !include ../base/device_base.yaml
-  device_base_wifi: !include ../base/device_base_wifi.yaml
+  # board_network : 'wifi' (default) or 'W5500'
+  network: !include board_options_network_${board_network | default('wifi')}.yaml
   no_led_control: !include board_options_no_led_control.yaml
   psram: !include board_options_PSRAM_octal_80Mhz.yaml
 
@@ -67,12 +75,5 @@ esphome:
             gpio_set_level(GPIO_NUM_9, 1);
             delay(10);
 
-wifi:
-  id: my_network
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-  domain: !secret domain
-  reboot_timeout: 0s
-
 logger:
-  hardware_uart: USB_SERIAL_JTAG # the USB-C port
+  hardware_uart: USB_SERIAL_JTAG # the USB-C port ; GPIO43/44 carry the W5500 with board_network: 'W5500'

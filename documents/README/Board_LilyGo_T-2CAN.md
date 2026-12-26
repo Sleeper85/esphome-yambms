@@ -15,16 +15,21 @@ As it has no RS485 port, the BMS are read **over the network**, through an RS485
 |-----------|------|-------|
 | CAN 1 (`esp32_can`) | TX 7, RX 6 | native TWAI |
 | CAN 2 (`mcp2515`) | SCK 12, MOSI 11, MISO 13, CS 10, **RST 9**, INT 8 | 16 MHz crystal ; INT is not used |
-| QWIIC | 1, 2, 43 (TX), 44 (RX) | used by the W5500 module (Ethernet variant) |
+| QWIIC | 1, 2, 43 (TX), 44 (RX) | used by the W5500 module (`board_network: 'W5500'`) |
 | Logs | USB-C | `USB_SERIAL_JTAG` |
 
 > [!IMPORTANT]
-> The MCP2515 reset line (GPIO9) has no pull-up. Both board packages drive it high in an `on_boot` at priority `1000`, before the CAN hardware sets up. Left floating, the chip stays in reset : CAN 2 sends nothing, and ESPHome still reports no error.
+> The MCP2515 reset line (GPIO9) has no pull-up. The board package drives it high in an `on_boot` at priority `1000`, before the CAN hardware sets up. Left floating, the chip stays in reset : CAN 2 sends nothing, and ESPHome still reports no error.
 
-## Board packages
+## Board package
 
-- `board_ESP32-S3_LilyGo-T-2CAN.yaml` : WiFi
-- `board_ESP32-S3_LilyGo-T-2CAN-W5500.yaml` : wired Ethernet with a W5500 module on the QWIIC connectors
+`board_ESP32-S3_LilyGo-T-2CAN.yaml` connects over WiFi by default. For wired Ethernet, with a W5500 module on the QWIIC connectors, set `board_network` in the `vars:` of the board :
+
+```YAML
+      - path: 'packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml'
+        vars:
+          board_network: 'W5500' # 'wifi' (default) or 'W5500'
+```
 
 | W5500 | T-2CAN |
 |-------|--------|

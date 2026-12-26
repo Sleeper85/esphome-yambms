@@ -176,16 +176,13 @@ This board has an `Ethernet` port and can be powered from `POE` (optional).
 
 ### ESP32-S3 LilyGo T-2CAN
 
-Two CAN ports (native TWAI and an MCP2515) and no RS485 port : the BMS are read through an RS485-to-Ethernet gateway, see [Board_LilyGo_T-2CAN.md](Board_LilyGo_T-2CAN.md). WiFi :
+Two CAN ports (native TWAI and an MCP2515) and no RS485 port : the BMS are read through an RS485-to-Ethernet gateway, see [Board_LilyGo_T-2CAN.md](Board_LilyGo_T-2CAN.md). WiFi by default, or wired Ethernet with a W5500 module on the QWIIC connectors :
 
 ```YAML
-  board: !include packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml
-```
-
-Wired Ethernet, with a W5500 module on the QWIIC connectors :
-
-```YAML
-  board: !include packages/board/board_ESP32-S3_LilyGo-T-2CAN-W5500.yaml
+  board: !include
+    file: packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml
+    vars:
+      board_network: 'W5500' # 'wifi' (default) or 'W5500'
 ```
 
 ## Board options
