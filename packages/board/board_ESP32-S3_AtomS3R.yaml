@@ -1,5 +1,5 @@
-# Updated : 2026.07.30
-# Version : 1.4.1
+# Updated : 2026.12.26
+# Version : 1.4.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -95,7 +95,7 @@ logger:
 # +--------------------------------------+
 
 spi:
-  - id: atom_spi_bus
+  - id: board_spi_bus
     clk_pin: 15
     mosi_pin: 21
 
@@ -147,7 +147,7 @@ display:
   # Resolution : 128x128px
   # ST7735 is natively supported by mipi_spi (https://esphome.io/components/display/mipi_spi/),
   - platform: mipi_spi
-    spi_id: atom_spi_bus
+    spi_id: board_spi_bus
     id: my_display
     model: ST7735
     cs_pin: 14

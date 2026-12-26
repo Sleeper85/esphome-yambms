@@ -1,5 +1,5 @@
-# Updated : 2026.08.26
-# Version : 1.2.2
+# Updated : 2026.12.26
+# Version : 1.2.3
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -76,7 +76,7 @@ logger:
 
 # SPI for LED strip APA102
 spi:
-  - id: lilygo_spi_bus
+  - id: board_spi_bus
     clk_pin: 3
     mosi_pin: 8
 
@@ -88,7 +88,7 @@ light:
   # All leds (Targeted if user wants all LEDs to flash)
   # Target ID: esp_light
   - platform: spi_led_strip
-    spi_id: lilygo_spi_bus
+    spi_id: board_spi_bus
     id: esp_light
     num_leds: 4
     data_rate: 1MHz

@@ -744,7 +744,9 @@ select alone: the user must also set `canbus_bitrate`. Any such protocol needs a
 ## The network is picked by the board, from `board_network`
 
 **Files:** `packages/board/board_options_network_*.yaml`,
-`packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml`
+`packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml`,
+`packages/board/board_ESP32-S3_LilyGo-T-Connect-Pro.yaml`,
+`packages/board/board_ESP32-S3_LilyGo-T-Connect-Pro-Lite.yaml`
 
 A board that runs either on WiFi or on a W5500 module has one board file, not one per network. It
 imports `board_options_network_${board_network}.yaml`, and the user picks the network in the
@@ -754,18 +756,67 @@ board, its pins and fixes such as the T-2CAN MCP2515 reset in `on_boot`, then ex
 Pass `board_network` in the `vars:` of the board include: the file name is resolved when the board
 file is loaded.
 
-### The board declares the pins, the package has no default
+### The board passes the W5500 wiring in the `vars:` of the import
 
-`board_options_network_W5500.yaml` reads the `w5500_*` substitutions, and the board file declares
-them. The wiring belongs to the board, not to the user, and the package cannot know it, so it has no
-default. With `wifi` those substitutions are unused, which is harmless.
+`board_options_network_W5500.yaml` reads the `w5500_*` vars, and the board file passes them in the
+`vars:` of its `network` import. The wiring belongs to the board, not to the user, and the package
+cannot know it, so `w5500_cs_pin` and `w5500_clock_speed` have no default. With `wifi` those vars
+are unused, which is harmless.
 
-### `board_network` defaults to `wifi`, unlike `canbus_platform`
+They are vars, not substitutions of the board. The package picks its sub-files with `condition:`, and
+a condition only reads the vars of the include: a substitution declared in the board file is not
+known yet when the includes are resolved.
+
+### A shared bus, or a bus of its own
+
+- **Shared bus**: the W5500 joins the SPI bus pre-wired on the board, `board_spi_bus`, or the one
+  named by `w5500_spi_id`. On the T-Connect Pro the W5500, the screen and the LoRa module share one bus.
+  ESPHome supports a W5500 on a shared bus since 2026.9.0 (`ethernet: spi_id:`). Before that, the
+  T-Connect Pro could only run on WiFi.
+- **A bus of its own**: `w5500_spi_clk_pin`, `w5500_spi_mosi_pin` and `w5500_spi_miso_pin`. On the
+  T-2CAN the W5500 is wired to the QWIIC connectors. Those are not the board's `spi_*` pins, which
+  are its general bus, used by the MCP2515.
+
+The T-Connect Pro Lite declares `board_spi_bus` even on WiFi. Its pins are wired to the W5500 and the LoRa
+module, so nothing else can use them.
+
+`interrupt_pin` and `reset_pin` are included only when the board passes them: ESPHome can only add a
+key by including a whole file.
+
+### `board_network` defaults to `wifi`, on every board
 
 `canbus_platform` has no default because a wrong platform is valid configuration on the wrong pins,
 and it fails silently on the wire. A wrong network is not silent: the node never joins the network,
-which shows at the first flash over USB. `wifi` is also what a board file declared before it had
-the var.
+which shows at the first flash over USB.
+
+The default is the same on every board, including the T-Connect Pro Lite, which ran on Ethernet
+only before it had the var. Its users add `board_network: 'W5500'`, and the changelog says so as a
+breaking change. Do not give a board a default of its own: the comment of the examples, the guides
+and the user's habits all assume `wifi`.
+
+### The bus pre-wired on a board is `board_spi_bus`
+
+A bus is named after who declares it, not after what is on it:
+
+- **`board_spi_bus`**: the bus pre-wired on the board, with its soldered devices, declared by the
+  board file. The screen, the W5500 and the LoRa module of the T-Connect Pro, the screen of the
+  AtomS3 and AtomS3R, the APA102 LEDs of the T-Connect. A device joins it by id, as the W5500 does
+  by default.
+- **`spi_bus`**: the general bus that `board_options_itf_bus_spi.yaml` builds from the `spi_*` pins,
+  for an external MCP2515 or other devices.
+
+The two ids never meet, so `board_options_itf_bus_spi.yaml` never conflicts with the bus of the
+board. It still needs the `spi_*` pins: the T-Connect Pro and Pro Lite have none, their SPI bus is
+entirely pre-wired, and including it there fails on the unresolved `${spi_mosi_pin}`. Do not rename
+`board_spi_bus` to `spi_bus`: on the AtomS3, AtomS3R and T-Connect the `spi_*` pins are a second,
+external bus, and including that file would fail with `ID spi_bus redefined`.
+
+A board with two pre-wired buses declared by its file would need a second name. None does so far.
+
+`board_options_itf_canbus_mcp2515.yaml` still declares its own bus from `spi_*`. Until it joins a
+bus by id, a board does not declare `spi_*` on the pins of `board_spi_bus`: the MCP2515 would declare
+a second bus on the same pins. The T-Connect Pro and Pro Lite have no `spi_*`, so including the
+MCP2515 there fails validation instead.
 
 ## Empirical constants
 
