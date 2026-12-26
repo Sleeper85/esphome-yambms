@@ -1,0 +1,84 @@
+# Updated : 2026.12.26
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+############################ Remote Packages Example ###########################
+
+# This is not a working YAML but just code ready to copy into
+# your main YAML below the `packages:` section.
+
+# packages:
+#   remote_packages:
+#     url: https://github.com/Sleeper85/esphome-yambms
+#     ref: main
+#     refresh: 60s
+#     files:
+
+################################################################################
+
+      # +--------------------------------------------------------------------------+
+      # | JK-PB read with ESPHome's modbus_controller, without the jk_rs485 components
+      # +--------------------------------------------------------------------------+
+      # Mode 2 (RP_BMS_example_JK-PB_RS485_Modbus_mode2.yaml) stays the recommended mode :
+      # it reads the device info (serial, firmware) and lets YamBMS change the BMS settings.
+      # Use this example instead only if :
+      #   - your packs are reached through a network gateway that only carries standard Modbus
+      #     (the jk_rs485 components exchange JK frames that are not Modbus) ;
+      #   - UART2 does not switch to protocol 001 (JK firmware >= V19.10, see BMS_JK-PB.md) ;
+      #   - you want a read-only node, that never writes to the BMS.
+      # It reads no device info (name, versions, serial) and has no switches or numbers.
+      #
+      # Bus : the packs' RS485-1 (UART1) ports wired as one bus, UART1 protocol 001
+      # "JK BMS RS485 Modbus V1.0" (115200), every pack at DIP 1-15, and this node is the
+      # only master on that bus. RS485-2 stays free for a JK master or a JK sniffer.
+      # Through an RS485-to-Ethernet gateway instead : see bms_combine_JK_RS485_Modbus_controller_standard.yaml
+      - path: 'packages/board/board_options_itf_modbus.yaml'
+        vars:
+          modbus_uart_id: 'uart_esp_1'
+          modbus_role: 'client'
+          modbus_id: '1' # hub id modbus_client_1
+          modbus_baud_rate: '115200'
+          modbus_turnaround_time: '50ms' # JK-PB packs miss a request sent right after another pack's reply
+      # BMS 1
+      - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
+        vars:
+          bms_id: '1' # must be a number
+          bms_name: 'JK-BMS 1'
+          bms_address: '0x01' # BMS 1 DIP switch
+          jk_modbus_id: 'modbus_client_1'
+      # BMS 2
+      - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
+        vars:
+          bms_id: '2' # must be a number
+          bms_name: 'JK-BMS 2'
+          bms_address: '0x02' # BMS 2 DIP switch
+          jk_modbus_id: 'modbus_client_1'
+      # BMS 3
+      - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
+        vars:
+          bms_id: '3' # must be a number
+          bms_name: 'JK-BMS 3'
+          bms_address: '0x03' # BMS 3 DIP switch
+          jk_modbus_id: 'modbus_client_1'
+      # BMS 4
+      - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
+        vars:
+          bms_id: '4' # must be a number
+          bms_name: 'JK-BMS 4'
+          bms_address: '0x04' # BMS 4 DIP switch
+          jk_modbus_id: 'modbus_client_1'

@@ -166,6 +166,33 @@ This is the preferred mode with YamBMS.
 
 `MODE 2`. If every JK-BMS are set as SLAVES (all of them), the ESP code will act as MASTER. So, if ESP code does not detect any REAL MASTER in the network, it will act as a MASTER. Remember to adapt DIP switches and the YAML (addresses) as well. Changing the addreses of the devices does not affect to the historic data gathered from that device, because the config is based on the NAME of the device and not on the address of the device. So, change the address, but not the name. In this mode, ESP will gather all the information (cell info, device settings and device info). If anytime, a REAL MASTER arrives to the network, ESP will detect it and will stop acting as MASTER.
 
+## Modbus controller read (read-only)
+
+`bms_combine_JK_RS485_Modbus_controller_standard.yaml` reads each pack as a plain Modbus RTU server with function 03, using ESPHome's own `modbus_controller` : no `jk_rs485` component, no sniffer, and nothing is ever written to the BMS.
+
+> [!NOTE]
+> `MODE 2` stays the recommended mode : it reads the device info and lets YamBMS change the BMS settings. Use the Modbus controller read only if :
+> - the packs are reached through a network gateway that only carries standard Modbus : the `jk_rs485` components exchange JK frames that are not Modbus ;
+> - UART2 does not switch to protocol `001` (JK firmware >= V19.10, see the warning at the top of this page) ;
+> - you want a read-only node, that never writes to the BMS.
+
+| Mode | Packages | Component | Port | Notes |
+|---|---|---|---|---|
+| `MODE 1` | `bms_combine_JK_RS485_Modbus_sniffer.yaml` + `bms_combine_JK_RS485_Modbus_bms_*.yaml` | `jk_rs485_sniffer` + `jk_rs485_bms` | RS485-2 | A JK-BMS at DIP `0` is the master, the ESP listens. No device info for the master. |
+| `MODE 2` | `bms_combine_JK_RS485_Modbus_sniffer.yaml` + `bms_combine_JK_RS485_Modbus_bms_*.yaml` | `jk_rs485_sniffer` + `jk_rs485_bms` | RS485-2 | Recommended. Every pack at DIP `1` to `15`, the ESP is the master : cell info, settings and device info. |
+| Modbus controller | `bms_combine_JK_RS485_Modbus_controller_standard.yaml` | ESPHome `modbus_controller` | RS485-1 (recommended) or RS485-2 | Read-only. No device info, no switches or numbers. |
+
+- One master per bus : this node must be the only Modbus client on the bus it reads, or every client must go through one Modbus gateway that takes turns.
+- RS485-1 (UART1) is recommended : wire the packs' RS485-1 ports as one RS485 bus and set UART1 to protocol **001 - JK BMS RS485 Modbus V1.0** from the JK app (115200 ; **013** is the same at 9600). The RS485-2 parallel bus stays free, so a JK master or a sniffer node can keep running there. Wiring several RS485-1 ports as one bus needs your own cable or splitter.
+- RS485-2 (UART2) also carries protocol `001`, but only works with no JK master (no pack at DIP `0`) and no `jk_rs485` component on that bus. It is not tested yet.
+- DIP switches : every pack at `1` to `15`, each pack answers at its DIP address. On RS485-2 a pack at DIP `0` is the JK master and cannot be read. Whether UART1 answers at address `0` is not verified, so keep every pack read this way at `1` to `15`.
+- Give the hub a `turnaround_time` of `50ms` : JK-PB packs miss most requests sent right after another pack's reply (10 of 12 at 0.3 ms, measured through a gateway).
+- Each update reads three blocks per pack (`0x1200` cells, `0x128A` live values and alarms, `0x1004` settings), decoded by byte offset : the JK-PB addresses its Modbus registers by byte, not by 16-bit word. With the 50 ms turnaround, a request takes about 70 ms, so with many packs raise `bms_update_interval` : 15 packs need more than the default 3 s.
+- It reads cell voltages, voltage, current, power, temperatures (MOS and T1-T5), SOC, SOH, remaining and full charge capacity, cycles, balancing, the charge and discharge state, the alarm word (`errors bitmask hex`) and the main protections (UVP/UVPR/OVP/OVPR, balance trigger, max charge and discharge current, capacity setting).
+- It does not read the device info frame (name, hardware and software version, serial), so an inverter protocol that names each pack (EG4) shows `Battery_ID_NN`.
+
+Example : [RP_BMS_example_JK-PB_RS485_Modbus_controller.yaml](../../examples/single-node/RP_BMS_example_JK-PB_RS485_Modbus_controller.yaml). The header of [bms_combine_JK_RS485_Modbus_controller_standard.yaml](../../packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml) shows the `tcp_uart` hub for a gateway. More on the JK-PB Modbus registers : [phinix-org/Multiple-JK-BMS-by-Modbus-RS485](https://github.com/phinix-org/Multiple-JK-BMS-by-Modbus-RS485).
+
 ## JK-PB RS485 functions
 
 ### Broadcasting JK-PB settings to all BMS
