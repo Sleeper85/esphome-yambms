@@ -138,6 +138,7 @@ packages:
       # - path: 'packages/board/board_ESP32-S3_DevKitC-1_LED-48.yaml'
       # - path: 'packages/board/board_ESP32-S3_LilyGo-T-Connect.yaml'
       # - path: 'packages/board/board_ESP32-S3_LilyGo-T-Connect-Pro.yaml'
+      # - path: 'packages/board/board_ESP32-S3_LilyGo-T-Connect-Pro-Lite.yaml'
       # - path: 'packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml'
       # - path: 'packages/board/board_ESP32-S3_WS-ETH.yaml'
       # - path: 'packages/board/board_ESP32-S3_WS-RS485-CAN.yaml'
@@ -147,7 +148,10 @@ packages:
       # - path: 'packages/board/board_ESP32-S3_YBoard.yaml'
 
       #   vars:
+      #     # Boards with WiFi and Ethernet start on WiFi : set 'W5500' for Ethernet
+      #     # Supported board : T-Connect Pro, Pro Lite and T-2CAN
       #     board_network: 'wifi' # 'wifi' (default) or 'W5500'
+      #     # Status LED
       #     server_status_led_id: 'virtual_status_light' # led used to show status. Default = esp_light, set specific led or set to 'virtual_status_light' to disable
       #     network_status_led_id: 'virtual_status_light' # led used to show status. Default = esp_light, set specific led or set to 'virtual_status_light' to disable
 

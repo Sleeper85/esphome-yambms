@@ -85,6 +85,24 @@ packages:
 `canbus_platform` has no default, and the id of the node stays free in `canbus_node_id`. See
 [Design_decisions.md](Design_decisions.md) for the reasons.
 
+## SPI bus
+
+| Id or pins | Bus | Declared by |
+|---|---|---|
+| `board_spi_bus` | pre-wired on the board, with its soldered devices | the board file |
+| `spi_bus`, from `spi_clk_pin`, `spi_mosi_pin`, `spi_miso_pin` | the general bus, for an external MCP2515 or other devices | `board_options_itf_bus_spi.yaml` |
+| `<device>_spi_clk_pin`... | a bus of one external module | the module's package |
+
+A device on `board_spi_bus` joins it by id and only brings its own pins, such as its CS:
+
+```yaml
+    vars:
+      w5500_cs_pin: '10'          # on board_spi_bus, the default of w5500_spi_id
+```
+
+A bus of one module is prefixed with that module: `w5500_spi_clk_pin`, `wk2168_spi_clk`. See
+[Design_decisions.md](Design_decisions.md) for the reasons.
+
 ## Entity IDs
 
 Entity IDs follow `<domain>${xxx_id}_<name>`:

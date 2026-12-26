@@ -1,5 +1,5 @@
 # Updated : 2026.12.26
-# Version : 1.0.0
+# Version : 1.0.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -18,19 +18,34 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
 
 # Network of a board : W5500 Ethernet module on SPI.
-# Imported by the board file, from its `board_network` var.
-# The board file declares the `w5500_*` substitutions, no default : they depend on the board.
-# They are not the board's `spi_*` pins : those are the bus of the MCP2515, and the W5500 is
-# wired to its own pins (on the LilyGo T-2CAN, the QWIIC connectors).
+# Imported by the board file, from its `board_network` var. The board passes the `w5500_*` vars
+# in the `vars:` of that import, never as substitutions : the conditions below only read vars.
+#
+# SPI bus, one of :
+#   - the SPI bus pre-wired on the board, `board_spi_bus`, shared with other devices such as a
+#     display : no var, or `w5500_spi_id` to name another bus
+#   - a bus of its own : `w5500_spi_clk_pin`, `w5500_spi_mosi_pin`, `w5500_spi_miso_pin`
+#     (LilyGo T-2CAN, on its QWIIC connectors). They are not the board's `spi_*` pins.
+# Required : `w5500_cs_pin`, `w5500_clock_speed`. No default, they depend on the board.
+# Optional : `w5500_interrupt_pin`, `w5500_reset_pin`, when the board wires them.
 
 packages:
   device_base_ethernet: !include ../base/device_base_ethernet.yaml
+  w5500_spi_pins: !include
+    file: board_options_network_W5500_spi_pins.yaml
+    condition: ${w5500_spi_clk_pin is defined}
+  w5500_spi_id: !include
+    file: board_options_network_W5500_spi_id.yaml
+    condition: ${w5500_spi_clk_pin is not defined}
+  w5500_interrupt_pin: !include
+    file: board_options_network_W5500_interrupt_pin.yaml
+    condition: ${w5500_interrupt_pin is defined}
+  w5500_reset_pin: !include
+    file: board_options_network_W5500_reset_pin.yaml
+    condition: ${w5500_reset_pin is defined}
 
 ethernet:
   id: my_network
   type: W5500
-  clk_pin: ${w5500_clk_pin}
-  mosi_pin: ${w5500_mosi_pin}
-  miso_pin: ${w5500_miso_pin}
   cs_pin: ${w5500_cs_pin}
   clock_speed: ${w5500_clock_speed}

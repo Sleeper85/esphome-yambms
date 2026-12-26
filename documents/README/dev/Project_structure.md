@@ -51,9 +51,13 @@ Deye top packages import the one named by their `canbus_platform` var (`esp32_ca
 `external` for a node declared elsewhere).
 
 The `board_options_network_*.yaml` files are imported by the board file, from its `board_network`
-var: `wifi` by default, or `W5500`. The board declares the pins the network package reads. Only the
-LilyGo T-2CAN works this way so far, the other boards still declare their network in their own
-file.
+var: `wifi` by default, or `W5500`. The board passes the W5500 wiring in the `vars:` of that import.
+The LilyGo T-2CAN, T-Connect Pro and T-Connect Pro Lite work this way so far, the other boards
+still declare their network in their own file.
+
+The SPI bus pre-wired on a board, with its soldered devices, is declared by the board file as
+`board_spi_bus`, and the devices join it by id. `spi_bus` is the general bus that
+`board_options_itf_bus_spi.yaml` builds from the board's `spi_*` pins.
 
 ### `bms/`, `shunt/`, `balancer/`
 

@@ -1,5 +1,5 @@
-# Updated : 2026.07.30
-# Version : 1.2.0
+# Updated : 2026.12.26
+# Version : 1.2.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -39,7 +39,15 @@ substitutions:
 
 packages:
   device_base: !include ../base/device_base.yaml
-  device_base_wifi: !include ../base/device_base_wifi.yaml
+  # board_network : 'wifi' (default) or 'W5500'
+  network: !include
+    file: board_options_network_${board_network | default('wifi')}.yaml
+    vars:
+      # W5500 on the board's SPI bus `board_spi_bus`, shared with the display and the LoRa module
+      w5500_cs_pin: '10'
+      w5500_interrupt_pin: '9'
+      w5500_reset_pin: '48'
+      w5500_clock_speed: '40MHz'
   no_led_control: !include board_options_no_led_control.yaml
   psram: !include board_options_PSRAM_octal_80Mhz.yaml
 
@@ -56,32 +64,12 @@ esphome:
   platformio_options:
     board_build.flash_mode: dio # use Dual IO (dio) instead of Quad IO (qio) to prevent boot loop after flashing
 
-wifi:
-  id: my_network
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-  domain: !secret domain
-  reboot_timeout: 0s
-
-# ESPHome does not support W5500 and other SPI devices at the same SPI bus:
-# https://github.com/esphome/esphome/discussions/6720
-# ethernet:
-#   id: my_network
-#   type: W5500
-#   clk_pin: 12
-#   mosi_pin: 11
-#   miso_pin: 13
-#   cs_pin: 10
-#   interrupt_pin: 9
-#   reset_pin: 48
-#   clock_speed: 40MHz
-
 logger:
   baud_rate: 0 # frees the 3rd UART and avoids some bugs like "WK2168 with canbus" or "BLE client with RS485 modbus"
 
-# SPI for ethernet/LCD/LoRa
+# SPI bus shared by the W5500 (CS 10), the display (CS 21) and the LoRa module (CS 14)
 spi:
-  - id: lilygo_spi_bus
+  - id: board_spi_bus
     clk_pin: 12
     mosi_pin: 11
     miso_pin: 13
@@ -103,7 +91,7 @@ display:
   # Resolution : 222x480px
   # ST7796 is natively supported by mipi_spi (https://esphome.io/components/display/mipi_spi/)
   - platform: mipi_spi
-    spi_id: lilygo_spi_bus
+    spi_id: board_spi_bus
     id: my_display
     model: ST7796
     cs_pin: 21

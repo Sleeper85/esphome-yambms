@@ -1,5 +1,5 @@
-# Updated : 2026.07.30
-# Version : 1.4.0
+# Updated : 2026.12.26
+# Version : 1.4.1
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -80,7 +80,7 @@ logger:
 # +--------------------------------------+
 
 spi:
-  - id: atom_spi_bus
+  - id: board_spi_bus
     clk_pin: 17
     mosi_pin: 21
 
@@ -111,7 +111,7 @@ display:
   # autodetect, panel ID 0x079100). model: ST7789V is therefore kept to remain functionally identical.
   # https://esphome.io/components/display/mipi_spi/
   - platform: mipi_spi
-    spi_id: atom_spi_bus
+    spi_id: board_spi_bus
     id: my_display
     model: ST7789V
     cs_pin: 15
