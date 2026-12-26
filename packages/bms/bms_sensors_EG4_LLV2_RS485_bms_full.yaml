@@ -1,5 +1,5 @@
-# Updated : 2026.12.09
-# Version : 2.0.9
+# Updated : 2026.12.26
+# Version : 2.0.10
 # GitHub  : https://github.com/RAR/esphome-eg4-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -34,7 +34,7 @@ substitutions:
 # +--------------------------------------+
 
 external_components:
-  - source: github://RAR/esphome-eg4-bms@v1.1.4
+  - source: github://RAR/esphome-eg4-bms@v1.2.0
     refresh: 0s
 
 eg4_bms:
@@ -128,6 +128,7 @@ sensor:
       id: bms${bms_id}_capacity_remaining_ah
       device_id: bms_${bms_id}
       name: "remaining capacity"
+    # Full charge capacity (0x1F-0x20, Ah) since component v1.2.0; it was the design capacity (0x25) before
     full_capacity:
       id: bms${bms_id}_battery_capacity
       device_id: bms_${bms_id}
