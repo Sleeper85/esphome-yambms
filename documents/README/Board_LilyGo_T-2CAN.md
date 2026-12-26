@@ -77,7 +77,7 @@ modbus:
     turnaround_time: 50ms
 ```
 
-- **JK-PB** : the direct package, see [BMS_JK-PB.md](BMS_JK-PB.md#direct-modbus-read-read-only)
+- **JK-PB** : the Modbus controller package, see [BMS_JK-PB.md](BMS_JK-PB.md#modbus-controller-read-read-only)
 - **EG4 LL-V2** : `eg4_modbus` with `uart_id` on a `tcp_uart`, `framing: rtu` for a transparent gateway port or `framing: modbus_tcp` for a Modbus TCP port ; with no pack at DIP ID 1, `poll_block: single` on each `eg4_bms`
 - **Ecoworthy** : `ecoworthy_modbus` with `uart_id` on a `tcp_uart` (raw port, 9600)
 
