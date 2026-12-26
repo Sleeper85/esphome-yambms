@@ -138,6 +138,8 @@ packages:
       # - path: 'packages/board/board_ESP32-S3_DevKitC-1_LED-48.yaml'
       # - path: 'packages/board/board_ESP32-S3_LilyGo-T-Connect.yaml'
       # - path: 'packages/board/board_ESP32-S3_LilyGo-T-Connect-Pro.yaml'
+      # - path: 'packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml'
+      # - path: 'packages/board/board_ESP32-S3_LilyGo-T-2CAN-W5500.yaml'
       # - path: 'packages/board/board_ESP32-S3_WS-ETH.yaml'
       # - path: 'packages/board/board_ESP32-S3_WS-RS485-CAN.yaml'
       # - path: 'packages/board/board_ESP32-S3_WS-Touch-LCD-4.3.yaml'

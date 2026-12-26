@@ -1,0 +1,78 @@
+# Updated : 2026.12.26
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# https://lilygo.cc/products/t-2can
+# https://github.com/Xinyuan-LilyGO/T-2Can
+
+substitutions:
+  board_chip: "ESP32-S3" # ESP32-S3-WROOM-1U N16R8
+  board_name: "LilyGo T-2CAN"
+  # No RS485 or RS232 transceiver on this board : reach the BMS through an RS485-to-Ethernet
+  # gateway with ESPHome's `tcp_uart`, see Board_LilyGo_T-2CAN.md
+  # canbus_esp32_can: CAN 1 (native TWAI)
+  tx_pin_4: '7'
+  rx_pin_4: '6'
+  # canbus_mcp2515: CAN 2 (MCP2515 with a 16 MHz crystal)
+  spi_clk_pin: '12'
+  spi_mosi_pin: '11'
+  spi_miso_pin: '13'
+  mcp2515_cs_pin: '10'
+  mcp2515_clock: '16MHz'
+  # LOOP_TASK_STACK
+  loop_task_stack_size: "8192" # see LOOP_TASK_STACK.md before changing
+
+packages:
+  device_base: !include ../base/device_base.yaml
+  device_base_wifi: !include ../base/device_base_wifi.yaml
+  no_led_control: !include board_options_no_led_control.yaml
+  psram: !include board_options_PSRAM_octal_80Mhz.yaml
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    advanced:
+      loop_task_stack_size: ${loop_task_stack_size}
+
+esphome:
+  on_boot:
+    # The MCP2515 reset line (GPIO9) has no pull-up : drive it high before the CAN hardware
+    # sets up (priority above 800), as LilyGo's examples do. Left floating, the chip stays
+    # in reset, CAN 2 is silent, and ESPHome reports no error.
+    - priority: 1000.0
+      then:
+        - lambda: |-
+            gpio_reset_pin(GPIO_NUM_9);
+            gpio_set_direction(GPIO_NUM_9, GPIO_MODE_OUTPUT);
+            gpio_set_level(GPIO_NUM_9, 0);
+            delay(10);
+            gpio_set_level(GPIO_NUM_9, 1);
+            delay(10);
+
+wifi:
+  id: my_network
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  domain: !secret domain
+  reboot_timeout: 0s
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG # the USB-C port

@@ -174,6 +174,20 @@ This board has an `Ethernet` port and can be powered from `POE` (optional).
 > [!NOTE]
 > The device has an integrated 120 Ohm termination resistor. If used as a node in the middle, this resistor must be removed.
 
+### ESP32-S3 LilyGo T-2CAN
+
+Two CAN ports (native TWAI and an MCP2515) and no RS485 port : the BMS are read through an RS485-to-Ethernet gateway, see [Board_LilyGo_T-2CAN.md](Board_LilyGo_T-2CAN.md). WiFi :
+
+```YAML
+  board: !include packages/board/board_ESP32-S3_LilyGo-T-2CAN.yaml
+```
+
+Wired Ethernet, with a W5500 module on the QWIIC connectors :
+
+```YAML
+  board: !include packages/board/board_ESP32-S3_LilyGo-T-2CAN-W5500.yaml
+```
+
 ## Board options
 
 Uncomment the options you need. Boards with a screen also need their display package, see the
