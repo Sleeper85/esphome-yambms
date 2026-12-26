@@ -1,0 +1,36 @@
+# Updated : 2026.12.26
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Network of a board : W5500 Ethernet module on SPI.
+# Imported by the board file, from its `board_network` var.
+# The board file declares the `w5500_*` substitutions, no default : they depend on the board.
+# They are not the board's `spi_*` pins : those are the bus of the MCP2515, and the W5500 is
+# wired to its own pins (on the LilyGo T-2CAN, the QWIIC connectors).
+
+packages:
+  device_base_ethernet: !include ../base/device_base_ethernet.yaml
+
+ethernet:
+  id: my_network
+  type: W5500
+  clk_pin: ${w5500_clk_pin}
+  mosi_pin: ${w5500_mosi_pin}
+  miso_pin: ${w5500_miso_pin}
+  cs_pin: ${w5500_cs_pin}
+  clock_speed: ${w5500_clock_speed}
