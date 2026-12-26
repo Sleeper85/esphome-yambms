@@ -1,4 +1,4 @@
-# Updated : 2026.11.29
+# Updated : 2026.12.26
 # Version : 1.0.0
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -20,23 +20,38 @@
 # JK-PB BMS read directly as a Modbus RTU server (function 03, read-only).
 # See bms_sensors_JK_PB_RS485_Modbus_direct.yaml for the bus requirements.
 #
-# The node declares the Modbus hub (client role) on the JK packs' RS485 bus:
+# The node declares one Modbus client hub on the packs' RS485-1 bus, from a board UART:
 #
+#   - path: 'packages/board/board_options_itf_modbus.yaml'
+#     vars:
+#       modbus_uart_id: 'uart_esp_1'
+#       modbus_role: 'client'
+#       modbus_id: '1'                  # hub id modbus_client_1
+#       modbus_baud_rate: '115200'
+#       modbus_turnaround_time: '50ms'  # JK-PB packs miss a request sent right after another pack's reply
+#
+# or through an RS485-to-Ethernet gateway with ESPHome's tcp_uart (2026.11+):
+#
+#   tcp_uart:
+#     - id: uart_jk
+#       host: 192.168.1.50              # the gateway (RTU over TCP, or a raw/transparent port)
+#       port: 4005
+#       baud_rate: 115200
 #   modbus:
 #     - id: modbus_jk
-#       uart_id: uart_jk        # 115200 8N1
+#       uart_id: uart_jk
 #       role: client
-#       send_wait_time: 200ms   # ~500ms through a TCP gateway
-#       turnaround_time: 50ms   # the 600ms default makes 3 blocks x N packs slower than the update interval
+#       send_wait_time: 500ms           # the network adds latency
+#       turnaround_time: 50ms
 #
 # and includes this file once per pack:
 #
 #   - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
 #     vars:
-#       bms_id: '5'
+#       bms_id: '1'
 #       bms_name: 'JK-BMS 1'
-#       bms_address: '0x01'     # pack DIP address, 1-15 (never 0: that is the JK master)
-#       jk_modbus_id: 'modbus_jk'
+#       bms_address: '0x01'             # pack DIP address, 1-15
+#       jk_modbus_id: 'modbus_client_1' # or modbus_jk
 
 packages:
   bms_sensors: !include bms_sensors_JK_PB_RS485_Modbus_direct.yaml

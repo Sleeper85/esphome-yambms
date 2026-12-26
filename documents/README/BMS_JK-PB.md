@@ -166,6 +166,20 @@ This is the preferred mode with YamBMS.
 
 `MODE 2`. If every JK-BMS are set as SLAVES (all of them), the ESP code will act as MASTER. So, if ESP code does not detect any REAL MASTER in the network, it will act as a MASTER. Remember to adapt DIP switches and the YAML (addresses) as well. Changing the addreses of the devices does not affect to the historic data gathered from that device, because the config is based on the NAME of the device and not on the address of the device. So, change the address, but not the name. In this mode, ESP will gather all the information (cell info, device settings and device info). If anytime, a REAL MASTER arrives to the network, ESP will detect it and will stop acting as MASTER.
 
+## Direct Modbus read (read-only)
+
+`bms_combine_JK_PB_RS485_Modbus_direct.yaml` reads each pack as a plain Modbus RTU server with function 03, using ESPHome's own `modbus_controller` : no JK component, no sniffer, and nothing is ever written to the BMS. It suits a node that only has to read the packs, including one that reaches them through an RS485-to-Ethernet gateway with ESPHome's `tcp_uart`.
+
+- Wiring : the packs' **RS485-1 (UART1)** ports, wired as one RS485 bus, with UART1 set to protocol **001 - JK BMS RS485 Modbus V1.0** (115200 ; **013** is the same at 9600). The `RS485-2` parallel bus is not used, so a JK master or a sniffer node can keep running there.
+- DIP switches : every pack at `1` to `15`, each pack answers at its DIP address. A pack at `0` cannot be polled (Modbus address `0` is broadcast).
+- One Modbus client on the bus (this node), or several clients through one Modbus gateway that takes turns.
+- Give the hub a `turnaround_time` of `50ms` : JK-PB packs miss most requests sent right after another pack's reply (10 of 12 at 0.3 ms, measured through a gateway).
+- Each update reads three blocks per pack (`0x1200` cells, `0x128A` live values and alarms, `0x1004` settings), decoded by byte offset : the JK-PB addresses its Modbus registers by byte, not by 16-bit word.
+- It reads cell voltages, voltage, current, power, temperatures (MOS and T1-T5), SOC, SOH, remaining and full charge capacity, cycles, balancing, the charge and discharge state, the alarm word (`errors bitmask hex`) and the main protections (UVP/UVPR/OVP/OVPR, balance trigger, max charge and discharge current, capacity setting).
+- It does not read the device info frame (name, hardware and software version, serial), and it has no switches or numbers : use mode 2 to change BMS settings from YamBMS.
+
+Examples : [YamBMS_RP_BMS_JK-PB_RS485_Modbus_direct.yaml](../../YamBMS_RP_BMS_JK-PB_RS485_Modbus_direct.yaml) and [RP_BMS_example_JK-PB_RS485_Modbus_direct.yaml](../../examples/single-node/RP_BMS_example_JK-PB_RS485_Modbus_direct.yaml). The header of [bms_combine_JK_PB_RS485_Modbus_direct.yaml](../../packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml) shows the `tcp_uart` hub for a gateway.
+
 ## JK-PB RS485 functions
 
 ### Broadcasting JK-PB settings to all BMS

@@ -1,0 +1,72 @@
+# Updated : 2026.12.26
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+############################ Remote Packages Example ###########################
+
+# This is not a working YAML but just code ready to copy into
+# your main YAML below the `packages:` section.
+
+# packages:
+#   remote_packages:
+#     url: https://github.com/Sleeper85/esphome-yambms
+#     ref: main
+#     refresh: 60s
+#     files:
+
+################################################################################
+
+      # JK-PB read directly over RS485 Modbus (function 03, read-only), on the packs' RS485-1 (UART1) bus :
+      # UART1 protocol 001 "JK BMS RS485 Modbus V1.0" (115200), every pack at DIP 1-15,
+      # and this node is the only Modbus client on that bus.
+      # Through an RS485-to-Ethernet gateway instead : see bms_combine_JK_PB_RS485_Modbus_direct.yaml
+      - path: 'packages/board/board_options_itf_modbus.yaml'
+        vars:
+          modbus_uart_id: 'uart_esp_1'
+          modbus_role: 'client'
+          modbus_id: '1' # hub id modbus_client_1
+          modbus_baud_rate: '115200'
+          modbus_turnaround_time: '50ms' # JK-PB packs miss a request sent right after another pack's reply
+      # BMS 1
+      - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+        vars:
+          bms_id: '1' # must be a number
+          bms_name: 'JK-BMS 1'
+          bms_address: '0x01' # BMS 1 DIP switch
+          jk_modbus_id: 'modbus_client_1'
+      # BMS 2
+      - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+        vars:
+          bms_id: '2' # must be a number
+          bms_name: 'JK-BMS 2'
+          bms_address: '0x02' # BMS 2 DIP switch
+          jk_modbus_id: 'modbus_client_1'
+      # BMS 3
+      - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+        vars:
+          bms_id: '3' # must be a number
+          bms_name: 'JK-BMS 3'
+          bms_address: '0x03' # BMS 3 DIP switch
+          jk_modbus_id: 'modbus_client_1'
+      # BMS 4
+      - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+        vars:
+          bms_id: '4' # must be a number
+          bms_name: 'JK-BMS 4'
+          bms_address: '0x04' # BMS 4 DIP switch
+          jk_modbus_id: 'modbus_client_1'

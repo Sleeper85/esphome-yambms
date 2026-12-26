@@ -1,4 +1,4 @@
-# Updated : 2026.11.29
+# Updated : 2026.12.26
 # Version : 1.0.0
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -21,9 +21,16 @@
 # ever written (no switches, numbers or selects). Register map from syssi's
 # esp32-jk-pb-modbus-example.yaml (https://github.com/syssi/esphome-jk-bms).
 #
-# Bus: every JK pack has a DIP address 1-15 and no pack is at 0 (DIP 0 makes a
-# pack the JK master, which polls the others itself), and this node is the only
-# Modbus master on the bus (no JK sniffer, no other client). 115200 8N1.
+# Bus: the packs' RS485-1 (UART1) ports, wired as one RS485 bus, with UART1 set to
+# protocol 001 "JK BMS RS485 Modbus V1.0" (115200 8N1; 013 is the same at 9600).
+# Each pack answers at its DIP address, 1-15. A pack at DIP 0 cannot be read this
+# way (Modbus address 0 is broadcast). This node must be the only Modbus client on
+# that bus, or every client must go through one Modbus gateway that takes turns.
+# The RS485-2 parallel bus is not used: a JK master or a JK sniffer can keep
+# running there (tested with a jk_rs485_sniffer reading RS485-2 at the same time).
+# JK-PB packs miss most requests sent right after another pack's reply (10 of 12
+# at 0.3 ms, measured through a gateway): give the modbus hub a turnaround_time
+# (50ms works).
 #
 # The JK-PB addresses its Modbus "registers" by BYTE offset: cell 2 is at 0x1202,
 # the 32-bit pack voltage at 0x1290 is followed by the power at 0x1294. A block
@@ -67,6 +74,9 @@ modbus_controller:
             id(bms${bms_id}_power).publish_state(0);
             id(bms${bms_id}_charging_power).publish_state(0);
             id(bms${bms_id}_discharging_power).publish_state(0);
+            // no alarm data: YamBMS keeps this BMS uncombined until it answers again
+            id(bms${bms_id}_errors_bitmask).publish_state(NAN);
+            id(bms${bms_id}_errors_bitmask_hex).publish_state("Offline");
 
 # +--------------------------------------+
 # | Component entities                   |
@@ -167,6 +177,12 @@ sensor:
       id(bms${bms_id}_temperature_sensor_4).publish_state(s16(0xFA) * 0.1f);
       id(bms${bms_id}_temperature_sensor_5).publish_state(s16(0xFC) * 0.1f);
       id(bms${bms_id}_errors_bitmask).publish_state(u32(0xA0));
+      {
+        // The alarm word is 32 bits; a float holds 24 exactly, so YamBMS decodes it from this hex text
+        char hex[11];
+        snprintf(hex, sizeof(hex), "0x%08lX", (unsigned long) u32(0xA0));
+        id(bms${bms_id}_errors_bitmask_hex).publish_state(hex);
+      }
       id(bms${bms_id}_balancing_current).publish_state(s16(0xA4) * 0.001f);
       id(bms${bms_id}_bms_equalizing).publish_state(data[at(0xA6)] != 0);   // 0 off, 1 charging, 2 discharging cells
       id(bms${bms_id}_state_of_charge).publish_state(data[at(0xA7)]);
@@ -628,3 +644,10 @@ sensor:
     update_interval: never
     unit_of_measurement: "Ah"
     accuracy_decimals: 1
+
+text_sensor:
+  - platform: template
+    id: bms${bms_id}_errors_bitmask_hex
+    device_id: bms_${bms_id}
+    name: "errors bitmask hex"
+    update_interval: never
