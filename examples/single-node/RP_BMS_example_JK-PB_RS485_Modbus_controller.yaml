@@ -31,10 +31,22 @@
 
 ################################################################################
 
-      # JK-PB read directly over RS485 Modbus (function 03, read-only), on the packs' RS485-1 (UART1) bus :
-      # UART1 protocol 001 "JK BMS RS485 Modbus V1.0" (115200), every pack at DIP 1-15,
-      # and this node is the only Modbus client on that bus.
-      # Through an RS485-to-Ethernet gateway instead : see bms_combine_JK_PB_RS485_Modbus_direct.yaml
+      # +--------------------------------------------------------------------------+
+      # | JK-PB read with ESPHome's modbus_controller, without the jk_rs485 components
+      # +--------------------------------------------------------------------------+
+      # Mode 2 (RP_BMS_example_JK-PB_RS485_Modbus_mode2.yaml) stays the recommended mode :
+      # it reads the device info (serial, firmware) and lets YamBMS change the BMS settings.
+      # Use this example instead only if :
+      #   - your packs are reached through a network gateway that only carries standard Modbus
+      #     (the jk_rs485 components exchange JK frames that are not Modbus) ;
+      #   - UART2 does not switch to protocol 001 (JK firmware >= V19.10, see BMS_JK-PB.md) ;
+      #   - you want a read-only node, that never writes to the BMS.
+      # It reads no device info (name, versions, serial) and has no switches or numbers.
+      #
+      # Bus : the packs' RS485-1 (UART1) ports wired as one bus, UART1 protocol 001
+      # "JK BMS RS485 Modbus V1.0" (115200), every pack at DIP 1-15, and this node is the
+      # only master on that bus. RS485-2 stays free for a JK master or a JK sniffer.
+      # Through an RS485-to-Ethernet gateway instead : see bms_combine_JK_RS485_Modbus_controller_standard.yaml
       - path: 'packages/board/board_options_itf_modbus.yaml'
         vars:
           modbus_uart_id: 'uart_esp_1'
@@ -43,28 +55,28 @@
           modbus_baud_rate: '115200'
           modbus_turnaround_time: '50ms' # JK-PB packs miss a request sent right after another pack's reply
       # BMS 1
-      - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+      - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
         vars:
           bms_id: '1' # must be a number
           bms_name: 'JK-BMS 1'
           bms_address: '0x01' # BMS 1 DIP switch
           jk_modbus_id: 'modbus_client_1'
       # BMS 2
-      - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+      - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
         vars:
           bms_id: '2' # must be a number
           bms_name: 'JK-BMS 2'
           bms_address: '0x02' # BMS 2 DIP switch
           jk_modbus_id: 'modbus_client_1'
       # BMS 3
-      - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+      - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
         vars:
           bms_id: '3' # must be a number
           bms_name: 'JK-BMS 3'
           bms_address: '0x03' # BMS 3 DIP switch
           jk_modbus_id: 'modbus_client_1'
       # BMS 4
-      - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+      - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
         vars:
           bms_id: '4' # must be a number
           bms_name: 'JK-BMS 4'

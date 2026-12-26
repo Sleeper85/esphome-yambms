@@ -17,20 +17,28 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
 
-# JK-PB BMS read directly as a Modbus RTU server: function 03 only, nothing is
-# ever written (no switches, numbers or selects). Register map from syssi's
-# esp32-jk-pb-modbus-example.yaml (https://github.com/syssi/esphome-jk-bms).
+# JK-PB BMS read as a plain Modbus RTU server with ESPHome's modbus_controller:
+# function 03 only, nothing is ever written (no switches, numbers or selects).
+# Register map from syssi's esp32-jk-pb-modbus-example.yaml
+# (https://github.com/syssi/esphome-jk-bms), see also
+# https://github.com/phinix-org/Multiple-JK-BMS-by-Modbus-RS485.
 #
-# Bus: the packs' RS485-1 (UART1) ports, wired as one RS485 bus, with UART1 set to
-# protocol 001 "JK BMS RS485 Modbus V1.0" (115200 8N1; 013 is the same at 9600).
-# Each pack answers at its DIP address, 1-15. A pack at DIP 0 cannot be read this
-# way (Modbus address 0 is broadcast). This node must be the only Modbus client on
-# that bus, or every client must go through one Modbus gateway that takes turns.
-# The RS485-2 parallel bus is not used: a JK master or a JK sniffer can keep
-# running there (tested with a jk_rs485_sniffer reading RS485-2 at the same time).
+# Bus: one RS485 bus with protocol 001 "JK BMS RS485 Modbus V1.0" (115200 8N1 ;
+# 013 is the same at 9600 on UART1), every pack at DIP 1-15, each pack answering at
+# its DIP address. This node must be the only master on that bus, or every client
+# must go through one Modbus gateway that takes turns:
+#   - RS485-1 (UART1) ports, wired as one bus: recommended. Their protocol is set
+#     from the JK app, and the RS485-2 parallel bus stays free for a JK master or a
+#     JK sniffer (tested with a jk_rs485_sniffer reading RS485-2 at the same time).
+#   - RS485-2 (UART2) parallel bus: only with no JK master (no pack at DIP 0) and no
+#     jk_rs485 component on it. Not tested. With JK firmware >= V19.10, UART2 may not
+#     switch to protocol 001 (see BMS_JK-PB.md).
+# On RS485-2 a pack at DIP 0 is the JK master and cannot be read. Whether UART1
+# answers at address 0 is not verified, so keep every pack read here at 1-15.
 # JK-PB packs miss most requests sent right after another pack's reply (10 of 12
 # at 0.3 ms, measured through a gateway): give the modbus hub a turnaround_time
-# (50ms works).
+# (50ms works). Each update sends three requests per pack, about 70 ms each with
+# that turnaround: with many packs, raise bms_update_interval.
 #
 # The JK-PB addresses its Modbus "registers" by BYTE offset: cell 2 is at 0x1202,
 # the 32-bit pack voltage at 0x1290 is followed by the power at 0x1294. A block

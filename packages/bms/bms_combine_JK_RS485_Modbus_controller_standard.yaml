@@ -17,10 +17,19 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
 
-# JK-PB BMS read directly as a Modbus RTU server (function 03, read-only).
-# See bms_sensors_JK_PB_RS485_Modbus_direct.yaml for the bus requirements.
+# JK-PB BMS read as a plain Modbus RTU server with ESPHome's modbus_controller
+# (function 03 only, read-only), without the jk_rs485 components.
+# See bms_sensors_JK_RS485_Modbus_controller_standard.yaml for the bus requirements.
 #
-# The node declares one Modbus client hub on the packs' RS485-1 bus, from a board UART:
+# Mode 2 (bms_combine_JK_RS485_Modbus_bms_*.yaml) stays the recommended mode. Use
+# this package only when the jk_rs485 components cannot be used:
+#   - the packs are reached through a network gateway that only carries standard
+#     Modbus (the jk_rs485 components exchange JK frames that are not Modbus) ;
+#   - UART2 does not switch to protocol 001 (JK firmware >= V19.10, see BMS_JK-PB.md) ;
+#   - a read-only node, that never writes to the BMS.
+# It reads no device info (name, versions, serial) and has no switches or numbers.
+#
+# The node declares one Modbus client hub on the packs' bus, from a board UART:
 #
 #   - path: 'packages/board/board_options_itf_modbus.yaml'
 #     vars:
@@ -46,7 +55,7 @@
 #
 # and includes this file once per pack:
 #
-#   - path: 'packages/bms/bms_combine_JK_PB_RS485_Modbus_direct.yaml'
+#   - path: 'packages/bms/bms_combine_JK_RS485_Modbus_controller_standard.yaml'
 #     vars:
 #       bms_id: '1'
 #       bms_name: 'JK-BMS 1'
@@ -54,9 +63,9 @@
 #       jk_modbus_id: 'modbus_client_1' # or modbus_jk
 
 packages:
-  bms_sensors: !include bms_sensors_JK_PB_RS485_Modbus_direct.yaml
+  bms_sensors: !include bms_sensors_JK_RS485_Modbus_controller_standard.yaml
   bms_combine: !include
     file: bms_combine.yaml
     vars:
-      bms_model: "JK-PB"
-      bms_protocol: "RS485 Modbus"
+      bms_model: "JK"
+      bms_protocol: "RS485"
