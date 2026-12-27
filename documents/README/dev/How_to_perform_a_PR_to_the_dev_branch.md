@@ -33,6 +33,7 @@ This step still happens on the GitHub website: go to https://github.com/Sleeper8
 ## 5. Make your changes and commit
 
 - Edit the files with your usual editor (VS Code, etc.)
+- If your change is visible to users, describe it in [Changelog.md](../changelog/Changelog.md) under `* YamBMS dev :`, the section at the top of the file. It holds what is on `dev` and not released yet, and gets the version number at the next release. Never write under a released version such as `* YamBMS 1.8.2 :`
 - Back in GitHub Desktop, your modified files appear in the left panel
 - Check the files you want to include
 - Write a commit summary (e.g. *"Fix false EOC detection under low PV production"*) and click **Commit to PR_fix_EOC_detection**
