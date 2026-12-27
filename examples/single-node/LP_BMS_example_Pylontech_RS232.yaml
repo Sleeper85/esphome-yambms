@@ -1,0 +1,59 @@
+# Updated : 2026.12.27
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+############################ Local Packages Example ############################
+
+# This is not a working YAML but just code ready to copy into
+# your main YAML below the `packages:` section.
+
+################################################################################
+
+packages:
+
+  # Pylontech console of the master battery (required)
+  bms_top: !include
+    file: packages/bms/bms_sensors_Pylontech_RS232_top.yaml
+    vars:
+      pylontech_id: '1' # Default : 1. Several racks : one top per rack ('1', '2'...), and the same pylontech_id on each of its modules
+      pylontech_name: 'Pylontech 1'
+      pylontech_uart_id: 'uart_esp_1'      # UART connected to the console port, through an RS232 to TTL adapter
+      pylontech_uart_baud_rate: '115200'   # Default : 115200
+      pylontech_role: 'master'             # master / slave ; console of the master or of a slave battery
+
+  # Pylontech module 1
+  bms1: !include
+    file: packages/bms/bms_combine_Pylontech_RS232_module.yaml
+    vars:
+      bms_id: '1' # must be a number
+      bms_name: 'Pylontech-BMS 1'
+      pylontech_module_id: '1' # Module address in the rack, starting at 1
+      # Fixed in the Pylontech firmware, change only if your model differs
+      pylontech_cell_ovp: '3.60'                # V. Default : 3.60
+      pylontech_cell_uvp: '2.97'                # V. Default : 2.97
+      pylontech_balance_trigger_voltage: '0.030' # V. Default : 0.030
+      bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
+
+  # Pylontech module 2
+  bms2: !include
+    file: packages/bms/bms_combine_Pylontech_RS232_module.yaml
+    vars:
+      bms_id: '2' # must be a number
+      bms_name: 'Pylontech-BMS 2'
+      pylontech_module_id: '2' # Module address in the rack, starting at 1
+      bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
