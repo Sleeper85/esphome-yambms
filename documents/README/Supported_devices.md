@@ -16,6 +16,7 @@
 * `DEYE` BMS (CAN)
 * `Ecoworthy` BMS (RS485)
 * `KS` BMS (BLE)
+* `Pylontech` BMS (RS232 console)
 
 **Note: other BMS brands already integrated with ESPhome can be added easily.**
 

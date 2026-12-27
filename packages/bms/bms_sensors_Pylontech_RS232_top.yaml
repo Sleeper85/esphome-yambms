@@ -1,0 +1,80 @@
+# Updated : 2026.12.27
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# +--------------------------------------------------------------------------------+
+# | Pylontech console (RS232) - top unit                                           |
+# +--------------------------------------------------------------------------------+
+# | Included once per console. It declares the UART and the `pylontech` hub, which
+# | polls every module of the rack. Each module is then declared as its own YamBMS
+# | BMS with `bms_combine_Pylontech_RS232_module.yaml`.
+# |
+# | The console port is RS232: an RS232 to TTL adapter (MAX3232) is required
+# | between the battery and the ESP pins.
+# |
+# | INFO, GETPWR, STAT and BAT are always enabled: the YamBMS combiner needs
+# | capacity, current limits, remaining capacity, cycles, SoH and balancing state.
+# |
+# | Thanks to: https://github.com/Dackara/esphome-pylontech
+# +--------------------------------------------------------------------------------+
+
+external_components:
+  - source: github://Dackara/esphome-pylontech@dev
+    components: [pylontech]
+    refresh: 0s
+
+packages:
+  pylontech_uart: !include
+    file: ../board/board_options_itf_${pylontech_uart_id}.yaml
+    vars:
+      uart_baud_rate: ${pylontech_uart_baud_rate | default(115200)}
+      uart_rx_buffer_size: ${pylontech_uart_rx_buffer_size | default(8192)}
+
+esphome:
+  # sub device
+  devices:
+    - id: pylontech_${pylontech_id | default(1)}
+      name: "${pylontech_name}"
+      relation: via
+
+pylontech:
+  id: pylontech${pylontech_id | default(1)}_hub
+  uart_id: ${pylontech_uart_id}
+  role: ${pylontech_role | default('master')}
+  publish_only_changes: true
+  enable_info: true
+  enable_getpwr: true
+  enable_stat: true
+  enable_bat: true
+
+binary_sensor:
+  - platform: pylontech
+    pylontech_id: pylontech${pylontech_id | default(1)}_hub
+    protocol_online:
+      name: "protocol online"
+      device_id: pylontech_${pylontech_id | default(1)}
+
+text_sensor:
+  - platform: pylontech
+    pylontech_id: pylontech${pylontech_id | default(1)}_hub
+    observed_role:
+      name: "observed role"
+      device_id: pylontech_${pylontech_id | default(1)}
+    role_validation:
+      name: "role validation"
+      device_id: pylontech_${pylontech_id | default(1)}
