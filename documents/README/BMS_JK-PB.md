@@ -180,9 +180,11 @@ When enabled, this function synchronizes the settings of all your BMS connected 
 > During the `Bulk` phase the YamBMS `SoC` cannot be more than `98%`.
 > When the battery is fully charged, the average `SoC` of your BMS will be sent.
 
-### Solution 1
+### Solution 1 (recommended)
 
 The simplest solution is to disable the **Charging Float Mode** switch to disable the new **SoC 100% reset logic** described below in **Solution 2**. Your BMS will simply use the **SOC 100% V.** value, and the SoC will be reset to 100% as soon as a cell reaches this value.
+
+This is the recommended setting with YamBMS. With **Charging Float Mode** enabled, each JK-PB runs its own end of charge logic : the pack voltage must stay above `RCV` for the `RCV timer` before the SoC is reset to 100%. That logic only looks at voltage and time, never at the current, and it expects the charger to follow its `RCV`. With YamBMS the inverter follows YamBMS, which ends the charge with its own [Cut-Off logic](Charging_logic.md), so the two logics do not coordinate and YamBMS can end the charge before the `RCV timer` has run out. With **Charging Float Mode** disabled, YamBMS is the only end of charge logic, and each BMS resets its SoC during the charge.
 
 ![Image](../../images/BMS_JK-PB_Charging_Float_Mode.png "BMS JK-PB Charging Float Mode")
 
@@ -198,11 +200,16 @@ If you are instructing `YamBMS` to Bulk charge at `3.5V/cell`, configure the `JK
 
 This will reset the `SoC` to `100%` faster.
 
+This only works if the `RCV timer` runs out before `YamBMS` ends the charge :
+
+* **`RCV` must be clearly below the Bulk voltage.** The timer only starts once the pack voltage is above `RCV`. Below the Bulk voltage, it starts during the voltage rise, well before the `Cut-Off` phase. With `RCV` equal to the Bulk voltage, it only starts at the very end of the charge, or never if the inverter holds the voltage slightly below the requested value.
+* **The `RCV timer` must be shorter than the time the pack stays above `RCV`.** With `RCV` equal to the Bulk voltage, that time is roughly the cut-off timer (`yambms_cutoff_timer`, `180s` by default), shorter than the `0.1` hour used above. This is why lowering `RCV` works better than shortening the timer.
+
 The `SoC` at the end of charge is easy to understand, it's the average `SoC` of your BMS, but it won't go higher than `98%` until charging is complete.
 
 Then, when charging is complete before switching to `Float`, `YamBMS` will again send the average `SoC` of your BMS, which is assumed to have reached `100%`. It's up to you to ensure this is the case by configuring your BMS.
 
-On the `YamBMS` side, disabling the `EOC Timer` (which will end charging after max `30min` in the `Cut-Off` phase without waiting for all `cells` to be `equalized`) will prolong charging until all your `cells` are `equalized` and the active balancer is no longer working for `60s`. This can give more time to the `JK-PB` to reset to `100%`.
+On the `YamBMS` side, disabling the `EOC Timer` (which will end charging after max `30min` in the `Cut-Off` phase without waiting for all `cells` to be `equalized`) will prolong charging until all your `cells` are `equalized` and the active balancer is no longer working for the duration of the cut-off timer (`yambms_cutoff_timer`, `180s` by default). This can give more time to the `JK-PB` to reset to `100%`.
 
 ![Image](../../images/BMS_JK-PB_SoC_100pct_Logic.png "Broadcasting JK-PB settings to all BMS")
 
