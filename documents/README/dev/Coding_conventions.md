@@ -20,6 +20,12 @@ For example: `bms_combine_JK_RS485_Modbus_bms_full.yaml`.
 The `_full` / `_standard` / `_minimal` / `_secondary` variants control **how many entities are
 exposed**, not the logic itself.
 
+When one package covers several models of a brand, the model is a var, not a file. A fragment
+holding the entities of one model is named after the file that imports it, followed by the model:
+`bms_sensors_JK_RS485_Modbus_bms_minimal_PB.yaml` is imported by
+`bms_sensors_JK_RS485_Modbus_bms_minimal.yaml` when `bms_jk_model` is `PB`. See
+[Design_decisions.md](Design_decisions.md) for the reasons.
+
 ## File header
 
 Every package YAML starts with the same header block:

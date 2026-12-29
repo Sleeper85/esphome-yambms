@@ -1,5 +1,5 @@
-# Updated : 2026.12.26
-# Version : 1.0.1
+# Updated : 2026.12.29
+# Version : 1.0.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -34,7 +34,7 @@
       # +--------------------------------------------------------------------------+
       # | JK-PB read with ESPHome's modbus_controller, without the jk_rs485 components
       # +--------------------------------------------------------------------------+
-      # Mode 2 (RP_BMS_example_JK-PB_RS485_Modbus_mode2.yaml) stays the recommended mode :
+      # Mode 2 (RP_BMS_example_JK_RS485_Modbus_mode2.yaml) stays the recommended mode :
       # it reads the device info (serial, firmware) and lets YamBMS change the BMS settings.
       # Use this example instead only if :
       #   - your packs are reached through a network gateway that only carries standard Modbus

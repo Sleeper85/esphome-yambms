@@ -1,5 +1,5 @@
-# Updated : 2026.08.14
-# Version : 1.1.3
+# Updated : 2026.12.29
+# Version : 1.5.0
 # GitHub  : https://github.com/syssi/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -17,6 +17,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
 
+# JK-PB, or JK-B with the "JK BMS RS485 Modbus V1.0" protocol on its UART1 port.
+# `bms_jk_model`: 'PB' (default) or 'B'.
+
 packages:
-  bms_sensors: !include bms_sensors_JK_RS485_Modbus_bms_standard.yaml
+  bms_sensors: !include
+    file: bms_sensors_JK_RS485_Modbus_bms_standard.yaml
+    vars:
+      bms_jk_model: ${bms_jk_model | default('PB')}
   bms_combine: !include bms_modbus_server.yaml

@@ -45,6 +45,11 @@ If you have a recent BMS, it is now possible to change the protocol of the `UART
 
 <img src="../../images/BMS_JK_RS485_Modbus_protocol.png" width="600">
 
+With this protocol, the JK-B uses the same packages as the JK-PB : `bms_combine_JK_RS485_Modbus_sniffer.yaml`, then one `bms_combine_JK_RS485_Modbus_bms_minimal.yaml`, `_standard.yaml` or `_full.yaml` per BMS, with `bms_jk_model: 'B'` in its `vars:`. Without this var the BMS is read as a JK-PB (`'PB'` is the default). The JK-PB entities that the JK-B does not have are left out, and the min/max temperature uses sensors 1 and 2. Examples : [LP](../../examples/single-node/LP_BMS_example_JK_RS485_Modbus_mode2.yaml) and [RP](../../examples/single-node/RP_BMS_example_JK_RS485_Modbus_mode2.yaml).
+
+> [!IMPORTANT]
+> Never give the address `0x00` to a JK-B : no master role is known for the JK-B to date, so a JK-B at `0x00` is not read and the sniffer acts as the master. Use `MODE 2`, with the addresses `0x01` to `0x0F` set with the `Device Addr.` setting of the JK app.
+
 ![Image](../../images/BMS_JK_RS485_adapter.png "JK RS485 adapter")
 
 ## Schematic and setup instructions

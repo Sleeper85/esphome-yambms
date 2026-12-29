@@ -1,0 +1,72 @@
+# Updated : 2026.12.29
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Imported by bms_sensors_JK_RS485_Modbus_bms_minimal.yaml when `bms_jk_model` is 'PB'.
+# Entities of the JK-PB that the JK-B does not offer, at every level, and its 5 temperature sensors.
+
+packages:
+  bms_temperature_sensor: !include bms_temperature_sensor_5.yaml
+
+# +--------------------------------------+
+# | Component entities                   |
+# +--------------------------------------+
+
+switch:
+  - platform: jk_rs485_bms
+    jk_rs485_bms_id: jk_rs485_bms${bms_id}
+    charging_float_mode:
+      device_id: bms_${bms_id}
+      name: "charging float mode"
+    timed_stored_data:
+      device_id: bms_${bms_id}
+      name: "timed stored data"
+    disable_pcl_module:
+      device_id: bms_${bms_id}
+      name: "disable pcl module"
+    gps_heartbeat:
+      device_id: bms_${bms_id}
+      name: "gps heartbeat"
+    port_selection:
+      device_id: bms_${bms_id}
+      name: "port selection"
+    special_charger:
+      device_id: bms_${bms_id}
+      name: "special charger"
+
+binary_sensor:
+  - platform: jk_rs485_bms
+    jk_rs485_bms_id: jk_rs485_bms${bms_id}
+    status_precharging:
+      device_id: bms_${bms_id}
+      name: "status precharging"
+
+sensor:
+  - platform: jk_rs485_bms
+    jk_rs485_bms_id: jk_rs485_bms${bms_id}
+    temperature_sensor_4:
+      id: bms${bms_id}_temperature_sensor_4
+      device_id: bms_${bms_id}
+      name: "temperature sensor 4"
+    temperature_sensor_5:
+      id: bms${bms_id}_temperature_sensor_5
+      device_id: bms_${bms_id}
+      name: "temperature sensor 5"
+    uart2_protocol_number:
+      device_id: bms_${bms_id}
+      name: "uart2 protocol number"
