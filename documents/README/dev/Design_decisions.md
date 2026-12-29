@@ -818,6 +818,43 @@ bus by id, a board does not declare `spi_*` on the pins of `board_spi_bus`: the 
 a second bus on the same pins. The T-Connect Pro and Pro Lite have no `spi_*`, so including the
 MCP2515 there fails validation instead.
 
+## The JK-PB and the JK-B share the JK RS485 Modbus packages
+
+**Files:** `packages/bms/bms_combine_JK_RS485_Modbus_bms_*.yaml`,
+`packages/bms/bms_sensors_JK_RS485_Modbus_bms_*.yaml`,
+`packages/bms/bms_modbus_JK_RS485_Modbus_bms_standard.yaml`
+
+A JK-B with the `JK BMS RS485 Modbus V1.0` protocol on its UART1 port speaks the same frames as a
+JK-PB, through the same `jk_rs485_bms` component. It only has fewer entities: no PCL module, no
+precharge, no float mode, 2 temperature sensors instead of 5. So the level stays in the file name,
+like every other brand, and the model is the `bms_jk_model` var: `'PB'` or `'B'`.
+
+- **The levels are chained.** `standard` includes `minimal`, `full` includes `standard`, and each
+  adds its own entities. An entity therefore has one definition for every level: do not give it a
+  different value in one level, the fragment it lives in is shared.
+- **`minimal` picks its model fragment by file name**,
+  `bms_sensors_JK_RS485_Modbus_bms_minimal_${bms_jk_model}.yaml`. A value with no file, such as
+  `'pb'`, fails validation. The `B` fragment only selects the temperature package, and it exists
+  for that reason: `bms_temperature_sensor_2` and `bms_temperature_sensor_5` declare the same ids,
+  so one of them must be chosen.
+- **`full` uses `condition: ${bms_jk_model == 'PB'}`** for its PB fragment, because there is
+  nothing to add for a JK-B. The value has already been checked by `minimal`.
+- **The default lives in the `vars:` of each import**, `${bms_jk_model | default('PB')}`, in the
+  three combine files and the Modbus server file. Not in `substitutions:`: package substitutions
+  are merged into one global block, and a JK-B and a JK-PB on the same bus would get the same
+  model.
+
+### `bms_jk_model` defaults to `PB`
+
+Unlike `canbus_platform`, this var has a default, so that every JK-PB YAML written before the var
+existed stays valid. Most installations are JK-PB.
+
+A JK-B must set `'B'`. Read as a JK-PB, it gets the PB entities, and the component publishes
+temperature sensors 3 to 5 from bytes 222 to 226 of the frame whatever the model, so sensors 4 and
+5 enter the min/max temperature. What a JK-B sends in those bytes is not verified yet. The JK-B
+package had no default to keep, `bms_combine_JK_RS485_Modbus_JK-B_standard.yaml` was removed, so
+every JK-B YAML has to be edited anyway, and the examples set the var.
+
 ## Empirical constants
 
 Some constants were found by trial on real hardware and must not be rounded or harmonised.

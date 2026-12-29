@@ -1,6 +1,6 @@
-# Updated : 2026.12.09
-# Version : 1.1.3
-# GitHub  : https://github.com/syssi/esphome-jk-bms
+# Updated : 2026.12.29
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
 
@@ -17,15 +17,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
 
+# Imported by bms_sensors_JK_RS485_Modbus_bms_minimal.yaml when `bms_jk_model` is 'B'.
+# The JK-B has no entity of its own, only its 2 temperature sensors.
+
 packages:
-  bms_sensors: !include bms_sensors_JK_RS485_Modbus_JK-B_standard.yaml
-  bms_identity: !include
-    file: bms_identity.yaml
-    vars:
-      bms_serial_sensor: 'info_device_serial_number'
-      bms_firmware_sensor: 'info_software_version'
-  bms_combine: !include
-    file: bms_combine.yaml
-    vars:
-      bms_model: "JK"
-      bms_protocol: "RS485"
+  bms_temperature_sensor: !include bms_temperature_sensor_2.yaml

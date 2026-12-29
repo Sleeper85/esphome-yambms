@@ -1,5 +1,5 @@
-# Updated : 2026.12.25
-# Version : 1.4.0
+# Updated : 2026.12.29
+# Version : 1.5.0
 # GitHub  : https://github.com/txubelaxu/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -17,10 +17,15 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
 
+# JK RS485 Modbus (JK-PB, or JK-B with the "JK BMS RS485 Modbus V1.0" protocol on its UART1 port), minimal entities.
+# Entities common to both models. Those of one model only are in the fragment named after this file and
+# `bms_jk_model` ('PB' or 'B'), passed by the combine file. A wrong value fails here, the fragment is not found.
+# `cell_count_real` (sensor) and `cell_count_settings` (number) are required by the jk_rs485_bms component.
+
 packages:
   bms_base: !include bms_base.yaml
-  bms_temperature_sensor: !include bms_temperature_sensor_5.yaml
   bms_errors_bitmask: !include bms_errors_bitmask_JK_RS485_Modbus.yaml
+  bms_sensors_model: !include bms_sensors_JK_RS485_Modbus_bms_minimal_${bms_jk_model}.yaml
 
 # +--------------------------------------+
 # | Component settings                   |
@@ -60,30 +65,12 @@ switch:
     display_always_on:
       device_id: bms_${bms_id}
       name: "display_always_on"
-    charging_float_mode:
-      device_id: bms_${bms_id}
-      name: "charging float mode"
-    timed_stored_data:
-      device_id: bms_${bms_id}
-      name: "timed stored data"
     disable_temperature_sensors:
       device_id: bms_${bms_id}
       name: "disable temperature sensors"
     smart_sleep_on:
       device_id: bms_${bms_id}
       name: "smart sleep on"
-    disable_pcl_module:
-      device_id: bms_${bms_id}
-      name: "disable pcl module"
-    gps_heartbeat:
-      device_id: bms_${bms_id}
-      name: "gps heartbeat"
-    port_selection:
-      device_id: bms_${bms_id}
-      name: "port selection"
-    special_charger:
-      device_id: bms_${bms_id}
-      name: "special charger"
 
 binary_sensor:
   - platform: jk_rs485_bms
@@ -92,9 +79,6 @@ binary_sensor:
       id: bms${bms_id}_bms_equalizing
       device_id: bms_${bms_id}
       # name: "status balancing"
-    status_precharging:
-      device_id: bms_${bms_id}
-      name: "status precharging"
     status_charging:
       id: bms${bms_id}_charging_allowed
       device_id: bms_${bms_id}
@@ -108,6 +92,11 @@ binary_sensor:
       device_id: bms_${bms_id}
       name: "status online"
       trigger_on_initial_state: true
+      on_state:
+        then:
+          - lambda: |-
+              // Pass the current state to the update function
+              id(global_update_fault)(${CAT_BMS}, ${bms_id}, !x);
     status_heating:
       device_id: bms_${bms_id}
       name: "status heating"
@@ -185,14 +174,6 @@ sensor:
       id: bms${bms_id}_temperature_sensor_3
       device_id: bms_${bms_id}
       name: "temperature sensor 3"
-    temperature_sensor_4:
-      id: bms${bms_id}_temperature_sensor_4
-      device_id: bms_${bms_id}
-      name: "temperature sensor 4"
-    temperature_sensor_5:
-      id: bms${bms_id}_temperature_sensor_5
-      device_id: bms_${bms_id}
-      name: "temperature sensor 5"
     temperature_powertube:
       device_id: bms_${bms_id}
       name: "temperature powertube"
@@ -215,6 +196,8 @@ sensor:
     battery_total_runtime:
       device_id: bms_${bms_id}
       name: "battery total runtime"
+      filters:
+        - throttle: 60s
     balancing_current:
       device_id: bms_${bms_id}
       name: "balancing current"
@@ -234,9 +217,6 @@ sensor:
     uart1_protocol_number:
       device_id: bms_${bms_id}
       name: "uart1 protocol number"
-    uart2_protocol_number:
-      device_id: bms_${bms_id}
-      name: "uart2 protocol number"
     battery_soh_valuation:
       id: bms${bms_id}_battery_soh
       device_id: bms_${bms_id}
@@ -315,7 +295,7 @@ number:
     cell_balancing_trigger_voltage:
       id: bms${bms_id}_bms_balance_trigger_voltage
       device_id: bms_${bms_id}
-      # name: "cell balancing trigger voltage"
+      name: "cell balancing trigger voltage"
     cell_balancing_starting_voltage:
       device_id: bms_${bms_id}
       name: "cell balancing starting voltage"

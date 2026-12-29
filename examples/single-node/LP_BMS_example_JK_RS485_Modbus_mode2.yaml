@@ -1,5 +1,5 @@
-# Updated : 2026.11.11
-# Version : 1.1.6
+# Updated : 2026.12.29
+# Version : 1.5.0
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -26,7 +26,7 @@
 
 packages:
 
-  # The sniffer represents the ESP node connected to the JK-BMS PB RS485 bus
+  # The sniffer represents the ESP node connected to the JK-BMS RS485 bus (JK-PB, or JK-B on its UART1 port)
   # If address 0x00 is not detected on the RS485 bus, the sniffer will act directly as a master BMS (mode 2, max 15 BMS)
 
   sniffer1: !include
@@ -35,67 +35,75 @@ packages:
       sniffer_uart_id: 'uart_esp_1'
       # uart_flow_control_pin: ${talk_pin} # WS-RS485-CAN and other RS485 boards with a flow_control_pin
 
-  # Mode2 : configure the DIP switches of your BMS from 0x01 to 0x0F (don't use the 0x00 address, maximum 15 BMS)
+  # Mode2 : give your BMS the addresses 0x01 to 0x0F (don't use the 0x00 address, maximum 15 BMS)
   bms1: !include
-    file: packages/bms/bms_combine_JK_RS485_Modbus_JK-B_standard.yaml
+    file: packages/bms/bms_combine_JK_RS485_Modbus_bms_standard.yaml
     vars:
       bms_id: '1' # must be a number
       bms_name: 'JK-BMS 1'
-      bms_address: '0x01' # BMS 1 DIP switch
+      bms_jk_model: 'PB' # 'PB' : JK-PB (default) / 'B' : JK-B with the "JK BMS RS485 Modbus V1.0" protocol on UART1
+      bms_address: '0x01' # BMS 1 : DIP switch (JK-PB) or `Device Addr.` setting of the JK app (JK-B)
       bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
 
   bms2: !include
-    file: packages/bms/bms_combine_JK_RS485_Modbus_JK-B_standard.yaml
+    file: packages/bms/bms_combine_JK_RS485_Modbus_bms_standard.yaml
     vars:
       bms_id: '2' # must be a number
       bms_name: 'JK-BMS 2'
-      bms_address: '0x02' # BMS 2 DIP switch
+      bms_jk_model: 'PB' # 'PB' : JK-PB (default) / 'B' : JK-B with the "JK BMS RS485 Modbus V1.0" protocol on UART1
+      bms_address: '0x02' # BMS 2 : DIP switch (JK-PB) or `Device Addr.` setting of the JK app (JK-B)
       bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
 
   bms3: !include
-    file: packages/bms/bms_combine_JK_RS485_Modbus_JK-B_standard.yaml
+    file: packages/bms/bms_combine_JK_RS485_Modbus_bms_standard.yaml
     vars:
       bms_id: '3' # must be a number
       bms_name: 'JK-BMS 3'
-      bms_address: '0x03' # BMS 3 DIP switch
+      bms_jk_model: 'PB' # 'PB' : JK-PB (default) / 'B' : JK-B with the "JK BMS RS485 Modbus V1.0" protocol on UART1
+      bms_address: '0x03' # BMS 3 : DIP switch (JK-PB) or `Device Addr.` setting of the JK app (JK-B)
       bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
 
   bms4: !include
-    file: packages/bms/bms_combine_JK_RS485_Modbus_JK-B_standard.yaml
+    file: packages/bms/bms_combine_JK_RS485_Modbus_bms_standard.yaml
     vars:
       bms_id: '4' # must be a number
       bms_name: 'JK-BMS 4'
-      bms_address: '0x04' # BMS 4 DIP switch
+      bms_jk_model: 'PB' # 'PB' : JK-PB (default) / 'B' : JK-B with the "JK BMS RS485 Modbus V1.0" protocol on UART1
+      bms_address: '0x04' # BMS 4 : DIP switch (JK-PB) or `Device Addr.` setting of the JK app (JK-B)
       bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
 
   bms5: !include
-    file: packages/bms/bms_combine_JK_RS485_Modbus_JK-B_standard.yaml
+    file: packages/bms/bms_combine_JK_RS485_Modbus_bms_standard.yaml
     vars:
       bms_id: '5' # must be a number
       bms_name: 'JK-BMS 5'
-      bms_address: '0x05' # BMS 5 DIP switch
+      bms_jk_model: 'PB' # 'PB' : JK-PB (default) / 'B' : JK-B with the "JK BMS RS485 Modbus V1.0" protocol on UART1
+      bms_address: '0x05' # BMS 5 : DIP switch (JK-PB) or `Device Addr.` setting of the JK app (JK-B)
       bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
 
   bms6: !include
-    file: packages/bms/bms_combine_JK_RS485_Modbus_JK-B_standard.yaml
+    file: packages/bms/bms_combine_JK_RS485_Modbus_bms_standard.yaml
     vars:
       bms_id: '6' # must be a number
       bms_name: 'JK-BMS 6'
-      bms_address: '0x06' # BMS 6 DIP switch
+      bms_jk_model: 'PB' # 'PB' : JK-PB (default) / 'B' : JK-B with the "JK BMS RS485 Modbus V1.0" protocol on UART1
+      bms_address: '0x06' # BMS 6 : DIP switch (JK-PB) or `Device Addr.` setting of the JK app (JK-B)
       bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
 
   bms7: !include
-    file: packages/bms/bms_combine_JK_RS485_Modbus_JK-B_standard.yaml
+    file: packages/bms/bms_combine_JK_RS485_Modbus_bms_standard.yaml
     vars:
       bms_id: '7' # must be a number
       bms_name: 'JK-BMS 7'
-      bms_address: '0x07' # BMS 7 DIP switch
+      bms_jk_model: 'PB' # 'PB' : JK-PB (default) / 'B' : JK-B with the "JK BMS RS485 Modbus V1.0" protocol on UART1
+      bms_address: '0x07' # BMS 7 : DIP switch (JK-PB) or `Device Addr.` setting of the JK app (JK-B)
       bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
 
   bms8: !include
-    file: packages/bms/bms_combine_JK_RS485_Modbus_JK-B_standard.yaml
+    file: packages/bms/bms_combine_JK_RS485_Modbus_bms_standard.yaml
     vars:
       bms_id: '8' # must be a number
       bms_name: 'JK-BMS 8'
-      bms_address: '0x08' # BMS 8 DIP switch
+      bms_jk_model: 'PB' # 'PB' : JK-PB (default) / 'B' : JK-B with the "JK BMS RS485 Modbus V1.0" protocol on UART1
+      bms_address: '0x08' # BMS 8 : DIP switch (JK-PB) or `Device Addr.` setting of the JK app (JK-B)
       bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable

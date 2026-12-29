@@ -1,0 +1,58 @@
+# Updated : 2026.12.30
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Imported by bms_sensors_JK_RS485_Modbus_bms_full.yaml when `bms_jk_model` is 'PB'.
+# Full entities tied to a feature that the JK-B does not offer: PCL module, precharge,
+# temperature sensors 4 and 5, Charging Float Mode settings.
+
+# +--------------------------------------+
+# | Component entities                   |
+# +--------------------------------------+
+
+binary_sensor:
+  - platform: jk_rs485_bms
+    jk_rs485_bms_id: jk_rs485_bms${bms_id}
+    alarm_plcmoduleanomaly:
+      device_id: bms_${bms_id}
+      name: "alarm PLCModuleAnomaly"
+    alarm_battempsensor4absent:
+      device_id: bms_${bms_id}
+      name: "alarm BATTempSensor4Absent"
+    alarm_battempsensor5absent:
+      device_id: bms_${bms_id}
+      name: "alarm BATTempSensor5Absent"
+
+number:
+  - platform: jk_rs485_bms
+    jk_rs485_bms_id: jk_rs485_bms${bms_id}
+    cell_request_charge_voltage:
+      device_id: bms_${bms_id}
+      name: "cell request charge voltage"
+    cell_request_charge_voltage_time:
+      device_id: bms_${bms_id}
+      name: "cell request charge voltage time"
+    cell_request_float_voltage:
+      device_id: bms_${bms_id}
+      name: "cell request float voltage"
+    cell_request_float_voltage_time:
+      device_id: bms_${bms_id}
+      name: "cell request float voltage time"
+    precharging_time_from_discharge:
+      device_id: bms_${bms_id}
+      name: "precharging time from discharge"
