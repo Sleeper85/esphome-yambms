@@ -1,5 +1,5 @@
-# Updated : 2026.11.05
-# Version : 1.5.2
+# Updated : 2026.12.30
+# Version : 1.5.3
 # GitHub  : https://github.com/fahmula/esphome-pylontech-rs485
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -214,7 +214,8 @@ interval:
                     id(rs485${rs485_id}_proxy_cell_undertemp_protection).publish_state((mask & 0x0010) > 0);
                     id(rs485${rs485_id}_proxy_charge_overcurrent_protection).publish_state((mask & 0x0100) > 0);
                     id(rs485${rs485_id}_proxy_discharge_overcurrent_protection).publish_state((mask & 0x0080) > 0);
-                    id(rs485${rs485_id}_proxy_system_fault_protection).publish_state((mask & 0x0800) > 0);
+                    // No contactor nor short circuit protection in this protocol : both are sent as system fault.
+                    id(rs485${rs485_id}_proxy_system_fault_protection).publish_state((mask & 0x0E00) > 0);   // Contactor, Short Circuit, BMS Internal
                   }
                 } else {
                   // --- STATE 2: BMS is OFFLINE ---

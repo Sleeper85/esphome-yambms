@@ -1,5 +1,5 @@
-# Updated : 2026.12.09
-# Version : 2.8.1
+# Updated : 2026.12.30
+# Version : 2.8.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -813,7 +813,9 @@ interval:
                           if (errors_bitmask_alarm & 0x0040) can_mesg[0] |= 0x10;    // Charge Under Temp Protection
                           if (errors_bitmask_alarm & 0x0080) can_mesg[0] |= 0x80;    // Discharge Over Current Protection
                           if (errors_bitmask_alarm & 0x0100) can_mesg[1] |= 0x01;    // Charge Over Current Protection
-                          if (errors_bitmask_alarm & 0x0800) can_mesg[1] |= 0x08;    // BMS Internal Error
+                          // 0x359 has no contactor nor short circuit bit : both are sent as BMS Internal Error,
+                          // so that an inverter that reads only this frame still stops.
+                          if (errors_bitmask_alarm & 0x0E00) can_mesg[1] |= 0x08;    // Contactor, Short Circuit, BMS Internal Error
                           // UnBalanced Cell (0x1000) is not sent here : PYLON V2 defines byte 1 bit 4 as
                           // "External communication timeout", which stops charge and discharge.
                           // Cell imbalance is reported in 0x35A byte 3 (read by Victron ; reserved in PYLON V2).
@@ -834,7 +836,7 @@ interval:
                           if (errors_bitmask_warning & 0x0040) can_mesg[2] |= 0x10;    // Charge Under Temp Protection
                           if (errors_bitmask_warning & 0x0080) can_mesg[2] |= 0x80;    // Discharge Over Current Protection
                           if (errors_bitmask_warning & 0x0100) can_mesg[3] |= 0x01;    // Charge Over Current Protection
-                          if (errors_bitmask_warning & 0x0800) can_mesg[3] |= 0x08;    // BMS Internal Error
+                          if (errors_bitmask_warning & 0x0E00) can_mesg[3] |= 0x08;    // Contactor, Short Circuit, BMS Internal Error
                           // UnBalanced Cell (0x1000) is not sent here : byte 3 bit 4 is reserved.
                           // Cell imbalance is reported in 0x35A byte 7 (read by Victron ; reserved in PYLON V2).
                         }

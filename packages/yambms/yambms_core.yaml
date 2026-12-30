@@ -1,4 +1,4 @@
-# Updated : 2026.12.09
+# Updated : 2026.12.30
 # Version : 1.8.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
@@ -2528,6 +2528,7 @@ text_sensor:
         else if ((errors_bitmask & 0x0040)) return {"CUTP"};   // Charge Under Temp Protection
         else if ((errors_bitmask & 0x0080)) return {"DOCP"};   // Discharge Over Current Protection
         else if ((errors_bitmask & 0x0100)) return {"COCP"};   // Charge Over Current Protection
+        else if ((errors_bitmask & 0x0200)) return {"CON"};    // Contactor Alarm
         else if ((errors_bitmask & 0x0400)) return {"SCP"};    // Short Circuit Protection
         else if ((errors_bitmask & 0x0800)) return {"BMS"};    // BMS Internal Alarm
         else if ((errors_bitmask & 0x1000)) return {"UBC"};    // Unbalanced Cell
@@ -2558,6 +2559,7 @@ text_sensor:
         else if ((errors_bitmask & 0x0040)) return {"CUTP"};   // Charge Under Temp Protection
         else if ((errors_bitmask & 0x0080)) return {"DOCP"};   // Discharge Over Current Protection
         else if ((errors_bitmask & 0x0100)) return {"COCP"};   // Charge Over Current Protection
+        else if ((errors_bitmask & 0x0200)) return {"CON"};    // Contactor Alarm
         else if ((errors_bitmask & 0x0400)) return {"SCP"};    // Short Circuit Protection
         else if ((errors_bitmask & 0x0800)) return {"BMS"};    // BMS Internal Alarm
         else if ((errors_bitmask & 0x1000)) return {"UBC"};    // Unbalanced Cell
