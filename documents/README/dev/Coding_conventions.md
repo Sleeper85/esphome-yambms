@@ -150,7 +150,7 @@ picking an arbitrary priority.
 
 ## Validating a change
 
-There is no test suite. Validate a YAML with:
+Validate a YAML with:
 
 ```bash
 esphome config <file>.yaml    # validation only
@@ -158,3 +158,15 @@ esphome compile <file>.yaml   # full compilation
 ```
 
 See [Installation_procedure.md](../Installation_procedure.md).
+
+A change to a function or to the behaviour of YamBMS is then checked with the DEMO simulator,
+before it is tested on hardware:
+
+```bash
+esphome compile YamBMS_LP_Simulator.yaml
+.esphome/build/yambms-simulator/.pioenvs/yambms-simulator/program > run.log
+python3 tools/simulator_check.py run.log
+```
+
+See [Simulator.md](Simulator.md): what it covers, how to pick the scenarios, how to read the
+result.

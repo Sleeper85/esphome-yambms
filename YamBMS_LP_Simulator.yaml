@@ -1,0 +1,362 @@
+# Updated : 2026.12.31
+# Version : 1.8.2
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+############################# YamBMS DEMO Simulator #############################
+
+# Runs YamBMS on a computer (ESPHome `host` platform, Linux), against the DEMO
+# simulator : 1 FAKE shunt, 3 DEMO BMS, a simulated inverter, and a sequence of
+# scenarios. Used to check a change before testing it on hardware, see
+# documents/README/dev/Simulator.md.
+#
+#   esphome compile YamBMS_LP_Simulator.yaml
+#   .esphome/build/yambms-simulator/.pioenvs/yambms-simulator/program > run.log
+#   python3 tools/simulator_check.py run.log
+#
+# Not covered : CAN and RS485 frames (no inverter link), yambms_service.yaml
+# (http_request needs OpenSSL on host), the real BMS components.
+#
+# The trace below is the input of tools/simulator_check.py : change both together.
+
+################################################################################
+
+logger:
+  level: INFO
+
+api:
+  reboot_timeout: 0s
+
+substitutions:
+  # This project uses the `sub-device` function of ESPHome to prefix entity names.
+  # This allows to group entities into logical devices that appear separately in Home Assistant.
+  hostname: 'yambms-simulator' # Name of your ESPHome node registered on the IP network (DNS name must be unique)
+  friendly_name : 'YamBMS Simulator' # Name of your board (prefix for board entities)
+  # +--------------------------------------+
+  # | YamBMS Settings                      |
+  # +--------------------------------------+
+  # Please read the cut-off charging logic README to understand how the YamBMS works
+  yambms_id: '1' # Number without spaces
+  yambms_name: 'YamBMS Demo' # Prefix for YamBMS entities
+  yambms_update_interval: '1s'
+  # +--------------------------------------+
+  # | Simulator                            |
+  # +--------------------------------------+
+  # Scenarios run in sequence from boot : {name, minutes}. The program stops after the last one.
+  # Run a subset without editing this file :
+  #   esphome -s simulator_scenarios '{{"Heavy load in Float", 12}}' compile YamBMS_LP_Simulator.yaml
+  simulator_scenarios: '{{"Cloudy day", 8}, {"Deep discharge", 12}, {"Cold", 5}, {"Hot", 6}, {"Imbalanced pack", 10}, {"BMS dropout", 6}, {"All BMS dropout", 6}, {"NaN value", 5}, {"BMS CCL 0 A", 4}, {"Weak cell discharge", 8}, {"Heavy load in Float", 12}, {"Uneven parallel packs", 14}, {"Uneven packs, end of charge", 16}, {"BMS dropout in Cut-Off", 10}}'
+  # Input numbers can be displayed as a slider or an input box, options are 'slider' or 'box'.
+  yambms_input_number_mode: 'slider'
+  # Please check and fill in the options below correctly according to your battery chemistry and number of cells in series.
+  # These parameters are important and used for charging logic.
+  # Battery Chemistry
+  yambms_battery_chemistry: '1' # 1-LFP | 2-Li-ion | 3-LTO
+  # Number of cells in series
+  yambms_cell_count: '16'
+  # Bulk / Absorption Voltage : corresponds to the Bulk voltage that will be used to charge the battery. (LFP : 55.2V = 3.45V/Cell for 16S battery)
+  yambms_bulk_v: '55.2'
+  # Float Voltage : corresponds to the voltage at which the battery would be maintained at the end of charge. (LFP : 53.6V = 3.35V/Cell for 16S battery)
+  yambms_float_v: '53.6'
+  # Rebulk voltage, voltage from which a new Bulk charge can start. (LFP : 52.8V = 3.3V/Cell for 16S battery)
+  yambms_rebulk_v: '52.8'
+  # Maximum time in minutes that the cut-off step can last before charging is complete
+  # If your cells are properly balanced this step ends at the fastest after the `cut-off timer`
+  # This timer can be deactivated with a switch
+  yambms_eoc_timer: '30'
+  # Time in seconds during which the end of charge conditions must be respected (cut-off + cells not equalizing)
+  yambms_cutoff_timer: '180'
+  # Max. charge current : corresponds to the maximum charge current which may be requested by YamBMS.
+  # The current requested will be proportional to the BMS count without ever exceeding this value.
+  yambms_max_requested_charge_current: '300' # in Ampere
+  # Max. discharge current : corresponds to the maximum discharge current which may be requested by YamBMS.
+  # The current requested will be proportional to the BMS count without ever exceeding this value.
+  yambms_max_requested_discharge_current: '300' # in Ampere
+  # +-------------------------------------------------------------------------
+  # | Temperature-based current limitation
+  # | Can be disabled via the switch "Temperature-based current limitation"
+  # | This factor is applied to the battery capacity (Ah), not the current 
+  # | maximum charge/discharge current. For example : 280Ah x 0.5 = 140A
+  # +-------------------------------------------------------------------------
+  # Temperature °C -> Charge Rate (0.0C to 1.0C)
+  yambms_charging_rate_table: |
+    {
+      { -0.1, 0.00 },
+      {  0.0, 0.05 },
+      {  5.0, 0.12 },
+      { 10.0, 0.30 },
+      { 20.0, 0.50 },
+      { 25.0, 0.50 },
+      { 45.0, 0.50 },
+      { 50.0, 0.50 },
+      { 55.0, 0.50 },
+      { 60.0, 0.00 }
+    }
+ # Temperature °C -> Discharge Rate (0.0C to 1.0C)
+  yambms_discharging_rate_table: |
+    {
+      {-30.0, 0.00 },
+      {-20.0, 0.50 },
+      {-10.0, 0.50 },
+      { -5.0, 0.50 },
+      {  0.0, 0.50 },
+      {  5.0, 0.50 },
+      { 45.0, 0.50 },
+      { 50.0, 0.50 },
+      { 55.0, 0.50 },
+      { 60.0, 0.00 }
+    }
+  # +--------------------------------------+
+  # | Shunt Settings                       |
+  # +--------------------------------------+
+  shunt_update_interval: '3s'  # frequency at which Shunt data is refreshed
+  # +--------------------------------------+
+  # | BMS Settings                         |
+  # +--------------------------------------+
+  bms_update_interval: '3s'    # frequency at which BMS data is refreshed, going below '3s' can cause problems
+  # +--------------------------------------+
+  # | Health & LED Assignment Logs         |
+  # +--------------------------------------+
+  enable_led_logging: 'false'     # Set to true to see if an led is assigned to a component correctly, logged every 60 seconds
+  enable_health_logging: 'false'  # Set to true to see if component health for all component instances, logged every 60 seconds
+  # +--------------------------------------+
+  # | Advanced options                     |
+  # +--------------------------------------+
+  # Increase the `loop_task_stack_size` value for a large number of BMS
+  # See https://github.com/Sleeper85/esphome-yambms/blob/main/documents/README/LOOP_TASK_STACK.md before changing
+  loop_task_stack_size: "8192" # 8192 / 16384 / 32768 bytes
+
+
+
+packages:
+  board: !include packages/board/board_host.yaml
+
+  shunt1: !include
+    file: packages/shunt/shunt_combine_FAKE.yaml
+    vars:
+      shunt_id: '1' # must be a number
+      shunt_name: 'Shunt 1'
+      shunt_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
+
+  bms1: !include
+    file: packages/bms/bms_combine_DEMO.yaml
+    vars:
+      bms_id: '1' # must be a number
+      bms_name: 'BMS 1'
+      # BMS sensors values
+      bms_battery_capacity: '280' # Ah
+      bms_current: '9.2' # A
+      bms_soc: '87' # %
+      bms_soh: '98' # %
+      bms_min_cell_voltage: '3.339' # V
+      bms_max_cell_voltage: '3.341' # V
+      bms_min_temperature: '9.1' # °C
+      bms_max_temperature: '9.3' # °C
+      bms_max_charge_current: '100' # A
+      bms_max_discharge_current: '100' # A
+      bms_cell_ovp: '3.650' # V                            Used by 'Auto CCL' functions
+      bms_cell_uvp: '2.800' # V                            Used by 'Auto DCL' functions and to calculate maximum discharge voltage
+      bms_balance_trigger_voltage: '0.010' # V             Used by 'Auto CVL' functions
+      # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it
+      # from the cell spread and holds the Cut-Off timer while the pack balances, instead of ending the charge.
+      # Warning: a BMS without a balancer (or with balancing disabled) never closes its cell spread, so it can
+      # stay in Cut-Off a long time, until the EOC timer (30min default) ends the charge, or forever if disabled.
+      bms_fake_equalizing_enabled: 'true' # true/false, false by default
+      bms_charging_cycles: '178' # charging cycles number  Used to calculate the SoH
+      bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
+
+  bms2: !include
+    file: packages/bms/bms_combine_DEMO.yaml
+    vars:
+      bms_id: '2' # must be a number
+      bms_name: 'BMS 2'
+      # BMS sensors values
+      bms_battery_capacity: '280' # Ah
+      bms_current: '11.3' # A
+      bms_soc: '85' # %
+      bms_soh: '89' # %
+      bms_min_cell_voltage: '3.337' # V
+      bms_max_cell_voltage: '3.339' # V
+      bms_min_temperature: '15.1' # °C
+      bms_max_temperature: '15.3' # °C
+      bms_max_charge_current: '100' # A
+      bms_max_discharge_current: '100' # A
+      bms_cell_ovp: '3.650' # V                            Used by 'Auto CCL' functions
+      bms_cell_uvp: '2.800' # V                            Used by 'Auto DCL' functions and to calculate maximum discharge voltage
+      bms_balance_trigger_voltage: '0.010' # V             Used by 'Auto CVL' functions
+      # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it
+      # from the cell spread and holds the Cut-Off timer while the pack balances, instead of ending the charge.
+      # Warning: a BMS without a balancer (or with balancing disabled) never closes its cell spread, so it can
+      # stay in Cut-Off a long time, until the EOC timer (30min default) ends the charge, or forever if disabled.
+      bms_fake_equalizing_enabled: 'true' # true/false, false by default
+      bms_charging_cycles: '226' # charging cycles number  Used to calculate the SoH
+      bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
+
+  bms3: !include
+    file: packages/bms/bms_combine_DEMO.yaml
+    vars:
+      bms_id: '3' # must be a number
+      bms_name: 'BMS 3'
+      # BMS sensors values
+      bms_battery_capacity: '280' # Ah
+      bms_current: '15.7' # A
+      bms_soc: '83' # %
+      bms_soh: '79' # %
+      bms_min_cell_voltage: '3.334' # V
+      bms_max_cell_voltage: '3.336' # V
+      bms_min_temperature: '20.1' # °C
+      bms_max_temperature: '20.3' # °C
+      bms_max_charge_current: '100' # A
+      bms_max_discharge_current: '100' # A
+      bms_cell_ovp: '3.650' # V                            Used by 'Auto CCL' functions
+      bms_cell_uvp: '2.800' # V                            Used by 'Auto DCL' functions and to calculate maximum discharge voltage
+      bms_balance_trigger_voltage: '0.010' # V             Used by 'Auto CVL' functions
+      # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it
+      # from the cell spread and holds the Cut-Off timer while the pack balances, instead of ending the charge.
+      # Warning: a BMS without a balancer (or with balancing disabled) never closes its cell spread, so it can
+      # stay in Cut-Off a long time, until the EOC timer (30min default) ends the charge, or forever if disabled.
+      bms_fake_equalizing_enabled: 'true' # true/false, false by default
+      bms_charging_cycles: '194' # charging cycles number  Used to calculate the SoH
+      bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
+
+
+
+  # yambms.yaml without yambms_service.yaml : http_request needs OpenSSL on host
+  yambms_brand_registry: !include packages/yambms/yambms_brand_registry.yaml
+  yambms_core: !include packages/yambms/yambms_core.yaml
+  yambms_auto_cvl: !include packages/yambms/yambms_auto_cvl.yaml
+  yambms_auto_ccl: !include packages/yambms/yambms_auto_ccl.yaml
+  yambms_auto_dcl: !include packages/yambms/yambms_auto_dcl.yaml
+  yambms_auto_float: !include packages/yambms/yambms_auto_float.yaml
+  yambms_auto_eoc: !include packages/yambms/yambms_auto_eoc.yaml
+  yambms_auto_temp_ccl_dcl: !include packages/yambms/yambms_auto_temp_ccl_dcl.yaml
+  yambms_auto_soc_limit: !include packages/yambms/yambms_auto_soc_limit.yaml
+  yambms_auto_ccl_current_taper: !include packages/yambms/yambms_auto_ccl_current_taper.yaml
+
+# +--------------------------------------+
+# | Simulator trace                      |
+# +--------------------------------------+
+interval:
+  # One line every 5s. t : seconds since the scenario started
+  - interval: 5s
+    then:
+      - lambda: |-
+          static std::string scenario;
+          static uint32_t scenario_ms = 0;
+          const std::string selected = id(demo_scenario).current_option().str();
+          if (selected != scenario) { scenario = selected; scenario_ms = millis(); }
+
+          // Current / BMS limit : + charge, - discharge. Above 1 the pack is over its limit
+          auto lim = [](float i, float ccl, float dcl) -> float {
+            const float l = (i >= 0) ? ccl : dcl;
+            return (std::isnan(i) || std::isnan(l) || l <= 0) ? NAN : i / l;
+          };
+          auto bms = [&](int n, bool on, float soc, float bsoc, float i, float ccl, float dcl,
+                         float vmin, float vmax, float temp, float errors) {
+            char b[160];
+            snprintf(b, sizeof(b), "B%d on=%d soc=%5.1f bsoc=%3.0f I=%6.1f lim=%5.2f min=%.3f max=%.3f T=%4.1f e=%d",
+                     n, on ? 1 : 0, soc, bsoc, i, lim(i, ccl, dcl), vmin, vmax, temp,
+                     std::isnan(errors) ? -1 : (int) errors);
+            return std::string(b);
+          };
+          const std::string b1 = bms(1, id(bms1_online_status).state, id(bms1_state_of_charge).state, id(bms1_battery_soc).state,
+            id(bms1_current).state, id(bms1_max_charge_current).state, id(bms1_max_discharge_current).state,
+            id(bms1_min_cell_voltage).state, id(bms1_max_cell_voltage).state, id(bms1_max_temperature).state,
+            id(bms1_yambms_errors_bitmask).state);
+          const std::string b2 = bms(2, id(bms2_online_status).state, id(bms2_state_of_charge).state, id(bms2_battery_soc).state,
+            id(bms2_current).state, id(bms2_max_charge_current).state, id(bms2_max_discharge_current).state,
+            id(bms2_min_cell_voltage).state, id(bms2_max_cell_voltage).state, id(bms2_max_temperature).state,
+            id(bms2_yambms_errors_bitmask).state);
+          const std::string b3 = bms(3, id(bms3_online_status).state, id(bms3_state_of_charge).state, id(bms3_battery_soc).state,
+            id(bms3_current).state, id(bms3_max_charge_current).state, id(bms3_max_discharge_current).state,
+            id(bms3_min_cell_voltage).state, id(bms3_max_cell_voltage).state, id(bms3_max_temperature).state,
+            id(bms3_yambms_errors_bitmask).state);
+
+          ESP_LOGI("sim_trace", "t=%4u | %-9s | %-27s | %-30s | inv %-31s | PV=%5.0f V=%5.2f I=%6.1f | CVL=%5.2f CCL=%5.1f DCL=%5.1f DVL=%5.2f | YB SoC=%5.1f comb=%.0f eq=%d | %s | %s | %s",
+            (unsigned) ((millis() - scenario_ms) / 1000),
+            id(yambms${yambms_id}_var_charge_status).c_str(),
+            scenario.c_str(),
+            id(demo_scenario_state).state.c_str(),
+            id(demo_inverter_state).state.c_str(),
+            id(demo_inverter_pv_power).state, id(demo_inverter_battery_voltage).state, id(demo_inverter_battery_current).state,
+            id(yambms${yambms_id}_requested_charge_voltage).state, id(yambms${yambms_id}_requested_charge_current).state,
+            id(yambms${yambms_id}_requested_discharge_current).state, id(yambms${yambms_id}_requested_discharge_voltage).state,
+            id(yambms${yambms_id}_battery_soc).state, id(yambms${yambms_id}_bms_combined).state,
+            (int) id(yambms${yambms_id}_equalizing).state,
+            b1.c_str(), b2.c_str(), b3.c_str());
+
+  # Every change of a BMS SoC between 0% and another value, after the 0% correction
+  # of bms_base_battery_soc.yaml (the SoC the combiner reads)
+  - interval: 1s
+    then:
+      - lambda: |-
+          static float last[4] = {NAN, NAN, NAN, NAN};
+          const float now_soc[4] = {NAN, id(bms1_battery_soc).state, id(bms2_battery_soc).state, id(bms3_battery_soc).state};
+          for (int b = 1; b <= 3; b++)
+          {
+            const float v = now_soc[b];
+            if (!std::isnan(v) && !std::isnan(last[b]) && ((v == 0) != (last[b] == 0)))
+              ESP_LOGI("sim_soc", "BMS %d SoC %.0f -> %.0f", b, last[b], v);
+            last[b] = v;
+          }
+
+  # Every second with a BMS current above its limit, charge or discharge
+  - interval: 1s
+    then:
+      - lambda: |-
+          const float cur[4] = {NAN, id(bms1_current).state, id(bms2_current).state, id(bms3_current).state};
+          const float ccl[4] = {NAN, id(bms1_max_charge_current).state, id(bms2_max_charge_current).state, id(bms3_max_charge_current).state};
+          const float dcl[4] = {NAN, id(bms1_max_discharge_current).state, id(bms2_max_discharge_current).state, id(bms3_max_discharge_current).state};
+          for (int b = 1; b <= 3; b++)
+          {
+            const float l = (cur[b] >= 0) ? ccl[b] : dcl[b];
+            if (!std::isnan(cur[b]) && !std::isnan(l) && l > 0 && fabsf(cur[b]) > l)
+              ESP_LOGI("sim_peak", "BMS %d current %.1f A, limit %.0f A", b, cur[b], l);
+          }
+
+  # Scenario sequence, from boot. The program stops after the last scenario
+  - interval: 1s
+    then:
+      - lambda: |-
+          struct Step { const char *scenario; float minutes; };
+          static const Step steps[] = ${simulator_scenarios};
+          static const uint32_t t0 = millis();
+          static bool logged = false;
+          if (!logged)
+          {
+            // Read by tools/simulator_check.py
+            ESP_LOGI("sim", "Settings bulk=%.2f max_charge=%.0f max_discharge=%.0f",
+                     (float) ${yambms_bulk_v}, (float) ${yambms_max_requested_charge_current},
+                     (float) ${yambms_max_requested_discharge_current});
+            for (auto const &step : steps) ESP_LOGI("sim", "Step %s (%.0f min)", step.scenario, step.minutes);
+            logged = true;
+          }
+          float t_min = (millis() - t0) / 60000.0f;
+          const char *wanted = nullptr;
+          for (auto const &step : steps)
+          {
+            if (t_min < step.minutes) { wanted = step.scenario; break; }
+            t_min -= step.minutes;
+          }
+          if (wanted == nullptr)
+          {
+            ESP_LOGI("sim", "Sequence done");
+            fflush(stdout);
+            exit(0);
+          }
+          if (id(demo_scenario).current_option() != wanted)
+            id(demo_scenario).make_call().set_option(wanted).perform();

@@ -22,6 +22,9 @@ inverter over CAN or RS485 (PYLON / SMA / Victron / LuxPower / EG4). All the log
   inverter link.
 - **`yambms_config.yaml`** — Modbus substitutions shared between several nodes in a multi-node
   setup.
+- **`YamBMS_LP_Simulator.yaml`** — YamBMS on a computer (ESPHome `host` platform) against the DEMO
+  simulator, with a sequence of scenarios. It is checked by `tools/simulator_check.py`, see
+  [Simulator.md](Simulator.md).
 - **`yambms_custom.yaml`** — snippets meant to be copy-pasted into the main YAML (extra switches
   and services). Not included by default.
 - **`examples/single-node/`** and **`examples/multi-node/`** — ready-to-copy `!include` blocks for
@@ -50,6 +53,9 @@ The `board_options_itf_canbus_*.yaml` files follow the same rule: `yambms_canbus
 Deye top packages import the one named by their `canbus_platform` var (`esp32_can`, `mcp2515`, or
 `external` for a node declared elsewhere).
 
+`board_host.yaml` is the board of `YamBMS_LP_Simulator.yaml`: the ESPHome `host` platform, with
+none of the ESP32-only parts (WiFi, SNTP, internal temperature, factory reset).
+
 The `board_options_network_*.yaml` files are imported by the board file, from its `board_network`
 var: `wifi` by default, or `W5500`. The board passes the W5500 wiring in the `vars:` of that import.
 The LilyGo T-2CAN, T-Connect Pro and T-Connect Pro Lite work this way so far, the other boards
@@ -74,7 +80,7 @@ All three follow the same layered scheme, per brand and protocol:
 The DEMO BMS and the FAKE shunt add the simulator: `bms_demo_battery_model.yaml` models the pack of
 each DEMO BMS, `bms_demo_bank_simulation.yaml` the bank, the inverter and the scenarios, included
 once by the DEMO BMS with `bms_id` 1, and `shunt_demo_simulation.yaml` makes the FAKE shunt measure
-the bank.
+the bank. See [Simulator.md](Simulator.md).
 
 ### `yambms/`
 
@@ -88,6 +94,11 @@ protocol mapping and the per-couple battery mode and note. Both inverter buses r
 
 On the RS485 side, `yambms_rs485.yaml` is the entry point — selects, diagnostics, telemetry
 slot — and it includes the protocol implementation, currently `yambms_rs485_pylon.yaml`.
+
+## `tools/`
+
+Scripts run on a computer, not on the node. `simulator_check.py` checks the log of a run of
+`YamBMS_LP_Simulator.yaml`. Python standard library only.
 
 ## Where the behaviour is documented
 

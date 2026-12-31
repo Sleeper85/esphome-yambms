@@ -1,0 +1,106 @@
+# Updated : 2026.12.31
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# +--------------------------------------------------------------------------------+
+# | Host board - runs a YamBMS node on a computer, without hardware                 |
+# +--------------------------------------------------------------------------------+
+# | ESPHome `host` platform (Linux). Used by YamBMS_LP_Simulator.yaml.
+# | Replaces board_*.yaml and device_base.yaml : the ESP32-only parts are left out
+# | (internal temperature, factory reset, SNTP, WiFi). Without WiFi there is no
+# | `my_network`, so the main YAML must leave yambms_service.yaml out.
+# +--------------------------------------------------------------------------------+
+
+substitutions:
+  board_chip: "host"
+  board_name: "Host"
+  board_status_led_id: "esp_light"
+  board_fault_device_id: "1"
+  rate_limit_filter_ms: '10000'
+  rate_limit_filter: |-
+    static float last = NAN;
+    static uint32_t last_ms = 0;
+    const uint32_t now = millis();
+    if ((std::isnan(x) != std::isnan(last)) ||
+        (!std::isnan(x) && fabsf(x - last) >= delta) ||
+        ((now - last_ms) >= ${rate_limit_filter_ms}))
+    {
+      last = x;
+      last_ms = now;
+      return x;
+    }
+    return {};
+
+packages:
+  device_base_esphome: !include ../base/device_base_esphome.yaml
+  sub_device: !include ../base/device_base_sub_device.yaml
+  fault_registry: !include ../base/device_base_fault_registry.yaml
+  led_control: !include board_options_led_control.yaml
+
+host:
+
+esphome:
+  on_boot:
+    - priority: 600.0
+      then:
+        - lambda: |-
+            id(global_register_led)(${CAT_SYSTEM}, ${board_fault_device_id}, id(${board_status_led_id}));
+            id(esp32_board_name).publish_state("${board_name}");
+
+time:
+  - platform: host
+    id: my_time
+
+binary_sensor:
+  - platform: status
+    name: Online status
+    id: esp32_online_status
+    device_id: ${board_id}
+    entity_category: diagnostic
+
+sensor:
+  - platform: uptime
+    id: esp32_uptime_sec
+    device_id: ${board_id}
+    update_interval: 10s
+
+text_sensor:
+  - platform: template
+    id: esp32_date_time_now
+    device_id: ${board_id}
+    update_interval: 10s
+    lambda: |-
+      auto t = id(my_time).now();
+      if (!t.is_valid()) return {};
+      return t.strftime("%Y-%m-%d %H:%M:%S");
+  - platform: template
+    name: Board name
+    id: esp32_board_name
+    device_id: ${board_id}
+    update_interval: never
+
+light:
+  - platform: binary
+    output: esp_led
+    id: esp_light
+
+output:
+  - platform: template
+    id: esp_led
+    type: binary
+    write_action: []
