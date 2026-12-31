@@ -1,0 +1,82 @@
+# Updated : 2026.12.31
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# +--------------------------------------------------------------------------------+
+# | DEMO shunt - measures the bank formed by the BMS                                |
+# +--------------------------------------------------------------------------------+
+# | Included by shunt_combine_FAKE.yaml. A real shunt sits on the bank cable : it
+# | sees the bank voltage and the sum of the pack currents. This layer makes the Fake
+# | shunt follow the BMS, so that a combined shunt does not replace the simulated
+# | values of the BMS with constants :
+# |
+# |   Voltage   average of the pack voltages
+# |   Current   sum of the pack currents
+# |   Power     sum of the pack powers
+# |   SoC       average of the pack SoC, weighted by their capacity
+# |
+# | The BMS are read through their snapshot (yambms_core.yaml), so only a BMS that can
+# | be combined is measured. The packs are those of `bms_ids`, or every BMS when the
+# | shunt is not mapped (`{0}`). While no BMS can be read, the shunt keeps its last
+# | reading.
+# |
+# | The `shunt_voltage`, `shunt_current`, `shunt_power` and `shunt_soc` vars are not
+# | read here, the DEMO YAML no longer sets them. shunt_modbus_FAKE.yaml still publishes
+# | them (defaults in shunt_sensors_FAKE.yaml), a Modbus server node has no BMS snapshot.
+# +--------------------------------------------------------------------------------+
+
+sensor:
+  # The interval below publishes them
+  - id: !extend shunt${shunt_id}_voltage
+    update_interval: never
+  - id: !extend shunt${shunt_id}_current
+    update_interval: never
+  - id: !extend shunt${shunt_id}_power
+    update_interval: never
+  - id: !extend shunt${shunt_id}_soc
+    update_interval: never
+
+interval:
+  - interval: ${shunt_update_interval}
+    then:
+      - lambda: |-
+          const auto &bms_map = id(shunt${shunt_id}_bms_map);
+          const bool all_bms = std::all_of(bms_map.begin(), bms_map.end(), [](uint8_t bms_id) { return bms_id == 0; });
+
+          std::array<float, ${YB_SNAP_SIZE}> snap;
+          int packs = 0;
+          float voltage = 0, current = 0, power = 0, capacity = 0, charge = 0;
+
+          for (auto const &entry : id(yambms${yambms_id}_var_bms_snapshot))
+          {
+            if (!all_bms && (std::find(bms_map.begin(), bms_map.end(), entry.first) == bms_map.end())) continue;
+            if (!entry.second(snap)) continue; // false : this BMS cannot be combined
+            packs++;
+            voltage  += snap[${YB_SNAP_VOLTAGE}];
+            current  += snap[${YB_SNAP_CURRENT}];
+            power    += snap[${YB_SNAP_VOLTAGE}] * snap[${YB_SNAP_CURRENT}];
+            capacity += snap[${YB_SNAP_CAPACITY}];
+            charge   += snap[${YB_SNAP_CAPACITY}] * snap[${YB_SNAP_SOC}];
+          }
+
+          if (packs == 0) return;
+
+          id(shunt${shunt_id}_voltage).publish_state(voltage / packs);
+          id(shunt${shunt_id}_current).publish_state(current);
+          id(shunt${shunt_id}_power).publish_state(power);
+          id(shunt${shunt_id}_soc).publish_state(charge / capacity);

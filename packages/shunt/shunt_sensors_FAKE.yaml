@@ -1,5 +1,5 @@
-# Updated : 2026.02.05
-# Version : 1.1.8
+# Updated : 2026.12.31
+# Version : 1.1.9
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -53,7 +53,7 @@ sensor:
       - or:
         - throttle: 10s
         - delta: 0.01
-    lambda: return ${shunt_voltage};
+    lambda: return ${shunt_voltage | default(52.81)};
 
   # current
   - platform: template
@@ -68,7 +68,7 @@ sensor:
       - or:
         - throttle: 10s
         - delta: 0.1
-    lambda: return ${shunt_current};
+    lambda: return ${shunt_current | default(17.5)};
 
   # power
   - platform: template
@@ -83,7 +83,7 @@ sensor:
       - or:
         - throttle: 10s
         - delta: 1
-    lambda: return ${shunt_power};
+    lambda: return ${shunt_power | default(924)};
 
   # state_of_charge
   - platform: template
@@ -98,4 +98,4 @@ sensor:
       - or:
         - throttle: 10s
         - delta: 1
-    lambda: return ${shunt_soc};
+    lambda: return ${shunt_soc | default(50)};

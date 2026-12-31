@@ -1,0 +1,311 @@
+# Updated : 2026.12.31
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# +--------------------------------------------------------------------------------+
+# | DEMO battery model - one pack                                                   |
+# +--------------------------------------------------------------------------------+
+# | Included by bms_combine_DEMO.yaml, for each DEMO BMS. The pack gets its current
+# | from the bank (bms_demo_bank_simulation.yaml) and publishes what a BMS would
+# | read. It never writes to the YamBMS engine.
+# |
+# | The pack has no interval of its own : the bank runs its step, every pack in
+# | bms_id order, right before it solves the bank, so that every pack has taken the
+# | current of the last solve once, and only once, when the bank is solved again.
+# |
+# |   SoC          counted in Ah, on the capacity reduced by the SoH
+# |   cell voltage open circuit voltage of the chemistry at the cell SoC
+# |                + R0 x I + polarization (R1, relaxes with a 60s time constant)
+# |   cells        a high and a low cell, `imbalance` % of SoC apart. The imbalance
+# |                grows by `drift` %/h and the balancer closes it, at the top of
+# |                the charge : it starts when the spread reaches the balance trigger
+# |                voltage and stops `stop delta` below it. Like a real BMS, it
+# |                measures and reports its cells in whole millivolts, and its
+# |                balancer compares the spread at that resolution
+# |   branch       the cables, fuse and BMS of the pack add a series resistance : 0, or
+# |                what the scenario sets. It changes how the bank shares the current,
+# |                not the cell voltages
+# |   temperature  ambient (`Min temperature number`) + 10 degC per C of current,
+# |                30min time constant
+# |   OVP / UVP    the BMS opens the charge (discharge) path when the max (min) cell
+# |                reaches `Cell OVP` (`Cell UVP`), closes it 150mV (300mV) back,
+# |                and sets bit 1 (bit 2) of the errors bitmask
+# |
+# | Optional vars, per BMS :
+# |   bms_demo_cell_resistance    (Ohm)  R0 of one cell, connections included. Default 0.0005
+# |   bms_demo_cell_polarization  (Ohm)  R1 of one cell. Default 0.0003
+# |   bms_demo_cell_imbalance     (%)    SoC between the high and low cell at boot. Default 0.3
+# |   bms_demo_imbalance_drift    (%/h)  Default 0.02
+# |   bms_demo_balance_current    (A)    Default 2.0
+# |   bms_demo_balance_stop_delta (V)    the balancer stops this far below the balance
+# |                                      trigger voltage. Default 0.005. With 0 it stops as
+# |                                      soon as the spread is below the trigger, as a JK
+# |                                      does : the spread then stays 1mV below it
+# |
+# | Times are simulated times : the Time scale of the DEMO Simulator speeds them up.
+# |
+# | The scenario of the DEMO Simulator can set the SoC, change the ambient temperature,
+# | set the imbalance, slow down the balancer, add a branch resistance, set its own time
+# | scale, turn the online status switch off, publish the max cell voltage as NaN, or the
+# | max charge current as 0A.
+# | While `DEMO charge simulation` is off, the pack leaves the bank and its values
+# | are those of the numbers (bms_sensors_FAKE_extended.yaml).
+# +--------------------------------------------------------------------------------+
+
+globals:
+  # Set by the OVP / UVP of the model, read by charging_allowed / discharging_allowed
+  - id: bms${bms_id}_demo_charge_trip
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: bms${bms_id}_demo_discharge_trip
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+esphome:
+  on_boot:
+    - priority: 600
+      then:
+        - lambda: |-
+            // Out of the bank (R = 0) until the model has run once
+            id(demo_bank_packs)[${bms_id}] = {0, 0, 1, 1, 0, NAN, NAN, 1, 0, 0, 0, NAN, 0, NAN};
+            // Run by the bank, on each of its ticks
+            id(demo_bank_steps)[${bms_id}] = []() { id(bms${bms_id}_demo_pack_step).execute(); };
+
+switch:
+  - platform: template
+    id: bms${bms_id}_switch_demo_charge_simulation
+    device_id: bms_${bms_id}
+    name: "DEMO charge simulation"
+    restore_mode: RESTORE_DEFAULT_ON
+    optimistic: true
+    on_state:
+      - lambda: |-
+          if (id(bms${bms_id}_switch_demo_charge_simulation).state)
+            id(bms${bms_id}_online_status_switch).turn_on();
+
+binary_sensor:
+  - id: !extend bms${bms_id}_charging_allowed
+    lambda: return id(bms${bms_id}_charge_switch).state && !id(bms${bms_id}_demo_charge_trip);
+  - id: !extend bms${bms_id}_discharging_allowed
+    lambda: return id(bms${bms_id}_discharge_switch).state && !id(bms${bms_id}_demo_discharge_trip);
+
+script:
+  # One step of the pack, run by the bank (demo_bank_steps)
+  - id: bms${bms_id}_demo_pack_step
+    then:
+      - lambda: |-
+          static bool running = false;
+          static bool balancing = false;
+          static bool offline_applied = false, ccl_zero_applied = false;
+          static float soc, imbalance, v_rc, temperature;
+          static uint32_t last_ms = 0;
+
+          auto &pack = id(demo_bank_packs)[${bms_id}];
+          const uint32_t now = millis();
+
+          if (!id(bms${bms_id}_switch_demo_charge_simulation).state)
+          {
+            running = false;
+            id(bms${bms_id}_demo_charge_trip) = false;
+            id(bms${bms_id}_demo_discharge_trip) = false;
+            pack[${DEMO_PACK_R}] = 0;
+            pack[${DEMO_PACK_CURRENT}] = 0;
+            pack[${DEMO_PACK_SOC}] = NAN;   // out of the bank : nothing to wait for
+            if (offline_applied) id(bms${bms_id}_online_status_switch).turn_on();
+            if (ccl_zero_applied) id(bms${bms_id}_max_charge_current).publish_state(${bms_max_charge_current});
+            offline_applied = ccl_zero_applied = false;
+            return;
+          }
+
+          // +---------------------------------------------------------------
+          // | Parameters
+          // +---------------------------------------------------------------
+          const float cell_count = id(yambms${yambms_id}_cell_count).state;
+          float capacity = id(bms${bms_id}_battery_capacity).state;
+          float soh = id(bms${bms_id}_battery_soh).state;
+          float ambient = id(bms${bms_id}_number_min_temperature).state;
+          const float trigger_v = id(bms${bms_id}_balance_trigger_voltage).state;
+          const float ovp = id(bms${bms_id}_cell_ovp).state;
+          const float uvp = id(bms${bms_id}_cell_uvp).state;
+          if (std::isnan(cell_count) || cell_count <= 0 || std::isnan(capacity) || capacity <= 0 ||
+              std::isnan(ovp) || std::isnan(uvp)) return;
+          if (std::isnan(soh) || soh <= 0) soh = 100;
+          if (std::isnan(ambient)) ambient = ${bms_min_temperature};
+          const float cap_ah = capacity * soh / 100.0f;
+
+          const float r0 = ${bms_demo_cell_resistance | default(0.0005)};
+          const float r1 = ${bms_demo_cell_polarization | default(0.0003)};
+          const float drift = ${bms_demo_imbalance_drift | default(0.02)};
+          float balance_a = ${bms_demo_balance_current | default(2.0)};
+          const float balance_stop_v = ${bms_demo_balance_stop_delta | default(0.005)};
+          const float tau_rc_s = 60.0f;
+          const float tau_th_s = 1800.0f;
+
+          // Open circuit voltage of one cell, at a SoC from -1 to 101 % : beyond 0 and 100 %
+          // the cell is over-discharged or overcharged
+          auto ocv = [](float x) -> float {
+            static const float lfp[][2] = {
+              {-1, 2.00}, {0, 2.50}, {2, 2.90}, {5, 3.05}, {10, 3.18}, {20, 3.24}, {30, 3.26},
+              {40, 3.28}, {50, 3.29}, {60, 3.30}, {70, 3.31}, {80, 3.32}, {90, 3.33}, {95, 3.35},
+              {97, 3.37}, {98, 3.39}, {99, 3.42}, {99.5, 3.46}, {100, 3.55}, {101, 3.80}};
+            static const float li_ion[][2] = {
+              {-1, 2.50}, {0, 3.00}, {5, 3.30}, {10, 3.45}, {20, 3.55}, {30, 3.62}, {40, 3.68},
+              {50, 3.74}, {60, 3.82}, {70, 3.90}, {80, 3.98}, {90, 4.07}, {95, 4.12}, {99, 4.17},
+              {100, 4.20}, {101, 4.40}};
+            static const float lto[][2] = {
+              {-1, 1.50}, {0, 1.80}, {5, 2.10}, {10, 2.20}, {20, 2.25}, {30, 2.28}, {40, 2.30},
+              {50, 2.33}, {60, 2.36}, {70, 2.40}, {80, 2.45}, {90, 2.52}, {95, 2.57}, {99, 2.65},
+              {100, 2.75}, {101, 2.95}};
+            const float (*t)[2];
+            size_t n;
+            switch (${yambms_battery_chemistry})
+            {
+              case 2:  t = li_ion; n = sizeof(li_ion) / sizeof(li_ion[0]); break;
+              case 3:  t = lto;    n = sizeof(lto) / sizeof(lto[0]);       break;
+              default: t = lfp;    n = sizeof(lfp) / sizeof(lfp[0]);       break;
+            }
+            if (x <= t[0][0]) return t[0][1];
+            for (size_t k = 1; k < n; k++)
+              if (x <= t[k][0])
+                return t[k - 1][1] + (t[k][1] - t[k - 1][1]) * (x - t[k - 1][0]) / (t[k][0] - t[k - 1][0]);
+            return t[n - 1][1];
+          };
+
+          // +---------------------------------------------------------------
+          // | Start : from the values published at boot (vars or numbers)
+          // +---------------------------------------------------------------
+          if (!running)
+          {
+            soc = id(bms${bms_id}_state_of_charge).state;
+            if (std::isnan(soc)) soc = ${bms_soc};
+            imbalance = ${bms_demo_cell_imbalance | default(0.3)};
+            v_rc = 0;
+            temperature = ambient;
+            balancing = false;
+            last_ms = now;
+            running = true;
+          }
+
+          // +---------------------------------------------------------------
+          // | Faults of the scenario
+          // +---------------------------------------------------------------
+          if (!std::isnan(pack[${DEMO_PACK_SOC}]))
+          {
+            soc = pack[${DEMO_PACK_SOC}];
+            v_rc = 0;
+            pack[${DEMO_PACK_SOC}] = NAN;
+          }
+          if (!std::isnan(pack[${DEMO_PACK_AMBIENT}])) ambient = pack[${DEMO_PACK_AMBIENT}];
+          if (!std::isnan(pack[${DEMO_PACK_IMBALANCE}]))
+          {
+            imbalance = (pack[${DEMO_PACK_IMBALANCE}] < 0) ? ${bms_demo_cell_imbalance | default(0.3)} : pack[${DEMO_PACK_IMBALANCE}];
+            pack[${DEMO_PACK_IMBALANCE}] = NAN;
+          }
+          if (!std::isnan(pack[${DEMO_PACK_BALANCE}])) balance_a *= pack[${DEMO_PACK_BALANCE}];
+          const bool offline = (pack[${DEMO_PACK_OFFLINE}] > 0.5f);
+          if (offline != offline_applied)
+          {
+            offline_applied = offline;
+            if (offline) id(bms${bms_id}_online_status_switch).turn_off();
+            else id(bms${bms_id}_online_status_switch).turn_on();
+          }
+          const bool ccl_zero = (pack[${DEMO_PACK_CCL_ZERO}] > 0.5f);
+          if (ccl_zero != ccl_zero_applied)
+          {
+            ccl_zero_applied = ccl_zero;
+            id(bms${bms_id}_max_charge_current).publish_state(ccl_zero ? 0 : ${bms_max_charge_current});
+          }
+
+          // +---------------------------------------------------------------
+          // | Physics, over the simulated time since the last step
+          // +---------------------------------------------------------------
+          float scale = std::isnan(pack[${DEMO_PACK_TIME_SCALE}]) ? id(demo_inverter_time_scale).state : pack[${DEMO_PACK_TIME_SCALE}];
+          if (std::isnan(scale) || scale < 1) scale = 1;
+          const float dt_s = (now - last_ms) / 1000.0f * scale;
+          const float dt_h = dt_s / 3600.0f;
+          last_ms = now;
+
+          const float current = pack[${DEMO_PACK_CURRENT}];   // from the last bank solve
+          soc = std::max(0.0f, std::min(100.0f, soc + current * dt_h / cap_ah * 100.0f));
+          v_rc += (current * r1 - v_rc) * (1.0f - expf(-dt_s / tau_rc_s));
+          const float t_target = ambient + 10.0f * fabsf(current) / cap_ah;
+          temperature += (t_target - temperature) * (1.0f - expf(-dt_s / tau_th_s));
+
+          auto cell_v = [&](float cell_soc) {
+            return ocv(std::max(-1.0f, std::min(101.0f, cell_soc))) + r0 * current + v_rc;
+          };
+          float max_cell_v = cell_v(soc + imbalance / 2);
+          float min_cell_v = cell_v(soc - imbalance / 2);
+
+          // What the BMS measures : whole millivolts, as a real BMS reports its cells.
+          // Its balancer compares the spread at that same resolution, so a balancer that
+          // has stopped leaves a reported spread below its trigger, as a JK does.
+          const int max_cell_mv = (int) lroundf(max_cell_v * 1000.0f);
+          const int min_cell_mv = (int) lroundf(min_cell_v * 1000.0f);
+          const int spread_mv = max_cell_mv - min_cell_mv;
+
+          // Top balancing, from 90 % SoC : starts at the trigger voltage, stops `stop delta` below it
+          imbalance += drift * dt_h;
+          if ((soc < 90) || std::isnan(trigger_v)) balancing = false;
+          else
+          {
+            const int trigger_mv = (int) lroundf(trigger_v * 1000.0f);
+            const int stop_mv = (int) lroundf(balance_stop_v * 1000.0f);
+            if (spread_mv >= trigger_mv) balancing = true;
+            else if (spread_mv < trigger_mv - stop_mv) balancing = false;
+          }
+          if (balancing)
+            imbalance = std::max(0.0f, imbalance - balance_a * dt_h / cap_ah * 100.0f);
+
+          // +---------------------------------------------------------------
+          // | BMS protections
+          // +---------------------------------------------------------------
+          bool &charge_trip = id(bms${bms_id}_demo_charge_trip);
+          bool &discharge_trip = id(bms${bms_id}_demo_discharge_trip);
+          if (max_cell_v >= ovp) charge_trip = true;
+          else if (max_cell_v <= ovp - 0.150f) charge_trip = false;
+          if (min_cell_v <= uvp) discharge_trip = true;
+          else if (min_cell_v >= uvp + 0.300f) discharge_trip = false;
+
+          // +---------------------------------------------------------------
+          // | To the bank
+          // +---------------------------------------------------------------
+          pack[${DEMO_PACK_E}] = cell_count * (ocv(soc) + v_rc);
+          const float branch_r = std::isnan(pack[${DEMO_PACK_BRANCH_R}]) ? 0.0f : std::max(0.0f, pack[${DEMO_PACK_BRANCH_R}]);
+          pack[${DEMO_PACK_R}] = cell_count * r0 + branch_r;
+          pack[${DEMO_PACK_CHARGE_OK}] = id(bms${bms_id}_charging_allowed).state ? 1 : 0;
+          pack[${DEMO_PACK_DISCHARGE_OK}] = id(bms${bms_id}_discharging_allowed).state ? 1 : 0;
+
+          // +---------------------------------------------------------------
+          // | What the BMS reads
+          // +---------------------------------------------------------------
+          float manual_errors = id(bms${bms_id}_number_yambms_errors_bitmask).state;
+          int errors = std::isnan(manual_errors) ? 0 : (int) manual_errors;
+          if (charge_trip) errors |= 0x0002;      // Bit 1 : battery high voltage alarm
+          if (discharge_trip) errors |= 0x0004;   // Bit 2 : battery low voltage alarm
+
+          id(bms${bms_id}_state_of_charge).publish_state(soc);
+          id(bms${bms_id}_current).publish_state(current);
+          id(bms${bms_id}_min_cell_voltage).publish_state(min_cell_mv / 1000.0f);
+          id(bms${bms_id}_max_cell_voltage).publish_state((pack[${DEMO_PACK_NAN}] > 0.5f) ? NAN : max_cell_mv / 1000.0f);
+          id(bms${bms_id}_min_temperature).publish_state(temperature - 0.2f);
+          id(bms${bms_id}_max_temperature).publish_state(temperature + 0.2f);
+          if (id(bms${bms_id}_yambms_errors_bitmask).state != errors)
+            id(bms${bms_id}_yambms_errors_bitmask).publish_state(errors);

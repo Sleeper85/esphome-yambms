@@ -259,11 +259,6 @@ packages:
         vars:
           shunt_id: '1' # must be a number
           shunt_name: 'Shunt 1'
-          # Shunt sensors values
-          shunt_voltage: '52.81' # V
-          shunt_current: '17.5' # A
-          shunt_power: '924' # W
-          shunt_soc: '50' # %
 
       # BMS 1
       - path: 'packages/bms/bms_combine_DEMO.yaml'

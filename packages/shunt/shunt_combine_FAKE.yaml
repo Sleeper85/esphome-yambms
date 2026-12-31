@@ -1,5 +1,5 @@
-# Updated : 2025.10.25
-# Version : 1.1.1
+# Updated : 2026.12.30
+# Version : 1.1.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -19,4 +19,5 @@
 
 packages:
   shunt_sensors: !include shunt_sensors_FAKE.yaml
+  shunt_demo: !include shunt_demo_simulation.yaml
   shunt_combine: !include shunt_combine.yaml

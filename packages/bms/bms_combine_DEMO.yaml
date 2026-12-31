@@ -1,5 +1,5 @@
-# Updated : 2026.08.28
-# Version : 1.1.3
+# Updated : 2026.12.30
+# Version : 1.1.4
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -21,7 +21,12 @@ packages:
   bms_sensors: !include bms_sensors_FAKE.yaml
   bms_numbers: !include bms_sensors_FAKE_extended.yaml
   bms_fake_equalizing: !include bms_options_fake_equalizing.yaml
-  bms_demo_cs: !include bms_demo_charge_simulation.yaml
+  # The pack, for each DEMO BMS
+  bms_demo_model: !include bms_demo_battery_model.yaml
+  # The bank and its inverter, once
+  bms_demo_bank: !include
+    file: bms_demo_bank_simulation.yaml
+    condition: ${bms_id | int == 1}
   bms_combine: !include
     file: bms_combine.yaml
     vars:

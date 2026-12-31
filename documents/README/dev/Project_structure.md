@@ -71,6 +71,11 @@ All three follow the same layered scheme, per brand and protocol:
 | `*_errors_bitmask_<Brand>.yaml` | Alarm bit mapping. |
 | `*_base*.yaml` | Brand-agnostic shared logic: combining engine, SoC/SoH, cycles, LED. |
 
+The DEMO BMS and the FAKE shunt add the simulator: `bms_demo_battery_model.yaml` models the pack of
+each DEMO BMS, `bms_demo_bank_simulation.yaml` the bank, the inverter and the scenarios, included
+once by the DEMO BMS with `bms_id` 1, and `shunt_demo_simulation.yaml` makes the FAKE shunt measure
+the bank.
+
 ### `yambms/`
 
 The central engine. `yambms.yaml` aggregates `yambms_brand_registry.yaml`,

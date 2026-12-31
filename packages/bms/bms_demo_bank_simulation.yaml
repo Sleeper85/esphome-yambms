@@ -1,0 +1,617 @@
+# Updated : 2026.12.31
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# +--------------------------------------------------------------------------------+
+# | DEMO bank - parallel packs, a simulated inverter and scenarios                  |
+# +--------------------------------------------------------------------------------+
+# | Included once, by the DEMO BMS with `bms_id` 1 (bms_combine_DEMO.yaml). Each
+# | DEMO BMS adds its pack with bms_demo_battery_model.yaml.
+# |
+# | The packs are in parallel : they share one bank voltage, and each pack takes
+# |   I_pack = (V_bank - E_pack) / R_pack
+# | where E_pack is its open circuit voltage plus polarization. The packs therefore
+# | exchange current when their voltages differ, the inverter current included or not.
+# |
+# | The inverter takes PV minus load, and follows what YamBMS requests, read only :
+# |   charge       limited by the CCL, and by the CVL : V_bank never goes above it
+# |   discharge    limited by the DCL, and by the discharge voltage
+# |   no BMS link  (YamBMS not initialized, or a NaN request) : the battery is not used
+# | The grid covers the difference, both ways.
+# |
+# | A pack whose BMS opened its charge (or discharge) path takes no current in that
+# | direction : the bank is solved again without it.
+# |
+# | Time scale speeds up the physics (SoC, polarization, temperature, imbalance), not
+# | the YamBMS timers : a Cut-Off timer of 180s still lasts 180s.
+# |
+# | A scenario replaces the PV, load and ambient settings, and injects faults into the
+# | Scenario target BMS. It never touches the numbers of the DEMO Simulator : back to
+# | `None`, they apply again. Its timeline runs in real time, like the YamBMS timers,
+# | and the day starts again at sunrise each time the scenario changes.
+# |
+# |   Scenario         SoC   PV               Load    Ambient  Fault
+# |   None             -     settings         setting -        -
+# |   Sunny day        85%   day, 12kW peak   3kW     -        -
+# |   Cloudy day       85%   day, clouds      3kW     -        PV drops every 20s
+# |   Deep discharge   95%   none             8kW     -        -
+# |   Cold             50%   day, 12kW peak   3kW     -5 C     -
+# |   Hot              50%   day, 12kW peak   3kW     56 C     -
+# |   Imbalanced pack  85%   day, 12kW peak   3kW     -        target : 2.5% imbalance, balancer / 10
+# |   BMS dropout      95%   day, 12kW peak   3kW     -        target offline 45s every 4min, from 1min
+# |   All BMS dropout  95%   day, 12kW peak   3kW     -        all offline 30s every 4min, from 1min
+# |   NaN value        85%   day, 12kW peak   3kW     -        target max cell voltage NaN 30s every 3min
+# |   BMS CCL 0 A      85%   day, 12kW peak   3kW     -        target max charge current 0A
+# |   Weak cell        10%   none             6kW 40s -        target : 10% imbalance. Time scale x1
+# |     discharge                             1kW 20s
+# |   Heavy load       95%   day, 12kW peak   3kW     -        -
+# |     in Float                 60s after the first Float : no PV and 15kW for 30s, then 1kW
+# |   Uneven parallel  60%   day, 18kW peak   1kW     -        target : 6mOhm of branch resistance
+# |     packs                                 16kW for 40s, 1min after nightfall
+# |   Uneven packs,    97%   12kW constant    1kW     -        target : 6mOhm of branch resistance.
+# |     end of charge                                          All packs : 0.05% imbalance. Time scale x1
+# |   BMS dropout in   85%   12kW constant    3kW     -        target offline 60s, from 150s after the
+# |     Cut-Off                                                first Cut-Off. All packs : 0.05% imbalance
+# |
+# | Four scenarios reproduce the cases of issues #365 (SoC flips around UVP + 0.20V),
+# | #375 (rebulk under load in Float), #377 (a pack above its BMS limit when the current
+# | is not shared evenly) and #374 (EOC while a pack still charges). A time scale of x1
+# | keeps the pack times comparable with the YamBMS timers : at x30, the end of charge of
+# | a pack lasts less than the Cut-Off timer.
+# |
+# | `BMS dropout in Cut-Off` makes a Cut-Off timer of 180s, the DEMO setting, end while
+# | a BMS is offline. It starts at 85%, the default Rebulk SoC, so that YamBMS goes
+# | back to Bulk whatever the state the previous scenario left.
+# |
+# | A scenario starts every pack at its SoC, with the default imbalance. `None` keeps
+# | the state reached, so a scenario can be continued by hand.
+# |
+# | Each tick runs the step of every pack (bms_demo_battery_model.yaml), in bms_id
+# | order, then solves the bank. The packs have no interval of their own : two
+# | intervals of the same period swap their order from one tick to the next, so a pack
+# | could miss a solve or take two, and the bank shared a load step unevenly between
+# | identical packs.
+# |
+# | The faults are written in demo_bank_packs, each pack applies its own : the bank
+# | cannot reach the entities of a BMS, it does not know their ids.
+# +--------------------------------------------------------------------------------+
+
+substitutions:
+  # Indexes of a pack in demo_bank_packs
+  DEMO_PACK_E:            "0"  # (V) open circuit voltage + polarization, written by the pack
+  DEMO_PACK_R:            "1"  # (Ohm) series resistance, written by the pack. 0 : not in the bank
+  DEMO_PACK_CHARGE_OK:    "2"  # 1 : the BMS lets the charge current in, written by the pack
+  DEMO_PACK_DISCHARGE_OK: "3"  # 1 : the BMS lets the discharge current out, written by the pack
+  DEMO_PACK_CURRENT:      "4"  # (A) + = charge, written by the bank
+  # Faults of the scenario, written by the bank
+  DEMO_PACK_AMBIENT:      "5"  # (degC) NaN : the Min temperature number of the pack
+  DEMO_PACK_IMBALANCE:    "6"  # (%) applied once, then NaN. -1 : back to the default of the pack
+  DEMO_PACK_BALANCE:      "7"  # factor on the balance current
+  DEMO_PACK_OFFLINE:      "8"  # 1 : online status switch off
+  DEMO_PACK_NAN:          "9"  # 1 : max cell voltage published as NaN
+  DEMO_PACK_CCL_ZERO:     "10" # 1 : max charge current published as 0A
+  DEMO_PACK_SOC:          "11" # (%) applied once, then NaN
+  DEMO_PACK_BRANCH_R:     "12" # (Ohm) series resistance added to the pack
+  DEMO_PACK_TIME_SCALE:   "13" # NaN : the Time scale number
+  DEMO_PACK_SIZE:         "14"
+
+esphome:
+  devices:
+    - id: demo_inverter
+      name: "DEMO Simulator"
+      relation: via
+
+globals:
+  # bms_id -> pack values at the DEMO_PACK_* indexes
+  - id: demo_bank_packs
+    type: std::map<int, std::array<float, ${DEMO_PACK_SIZE}>>
+    restore_value: no
+  # bms_id -> step of the pack, registered by the pack
+  - id: demo_bank_steps
+    type: std::map<int, std::function<void()>>
+    restore_value: no
+
+select:
+  # Append new scenarios at the end : restore_value stores the index
+  - platform: template
+    id: demo_scenario
+    device_id: demo_inverter
+    name: "Scenario"
+    optimistic: true
+    restore_value: true
+    options:
+      - "None"
+      - "Sunny day"
+      - "Cloudy day"
+      - "Deep discharge"
+      - "Cold"
+      - "Hot"
+      - "Imbalanced pack"
+      - "BMS dropout"
+      - "All BMS dropout"
+      - "NaN value"
+      - "BMS CCL 0 A"
+      - "Weak cell discharge"
+      - "Heavy load in Float"
+      - "Uneven parallel packs"
+      - "Uneven packs, end of charge"
+      - "BMS dropout in Cut-Off"
+    initial_option: "None"
+    icon: mdi:movie-open-play
+  - platform: template
+    id: demo_inverter_pv_profile
+    device_id: demo_inverter
+    name: "PV profile"
+    optimistic: true
+    restore_value: true
+    options:
+      - "Day cycle"
+      - "Manual"
+    initial_option: "Day cycle"
+    entity_category: config
+
+number:
+  - platform: template
+    id: demo_scenario_target_bms
+    device_id: demo_inverter
+    name: "Scenario target BMS"
+    mode: box
+    min_value: 1
+    max_value: 32
+    step: 1
+    initial_value: 2
+    restore_value: true
+    optimistic: true
+    icon: mdi:target
+    entity_category: config
+  # Day cycle : sine during the first half of the day, 0 during the night
+  - platform: template
+    id: demo_inverter_pv_peak_power
+    device_id: demo_inverter
+    name: "PV peak power"
+    mode: box
+    min_value: 0
+    max_value: 30000
+    step: 100
+    initial_value: 12000
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: W
+    device_class: power
+    entity_category: config
+  - platform: template
+    id: demo_inverter_day_duration
+    device_id: demo_inverter
+    name: "Day duration"
+    mode: box
+    min_value: 2
+    max_value: 240
+    step: 1
+    initial_value: 20
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: min # real time
+    entity_category: config
+  # Manual : constant PV
+  - platform: template
+    id: demo_inverter_manual_pv_power
+    device_id: demo_inverter
+    name: "Manual PV power"
+    mode: box
+    min_value: 0
+    max_value: 30000
+    step: 100
+    initial_value: 5000
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: W
+    device_class: power
+    entity_category: config
+  - platform: template
+    id: demo_inverter_load_power
+    device_id: demo_inverter
+    name: "Load power"
+    mode: box
+    min_value: 0
+    max_value: 30000
+    step: 100
+    initial_value: 3000
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: W
+    device_class: power
+    entity_category: config
+  # Above 60 the integration step gets too coarse at the top of the charge
+  - platform: template
+    id: demo_inverter_time_scale
+    device_id: demo_inverter
+    name: "Time scale"
+    mode: box
+    min_value: 1
+    max_value: 60
+    step: 1
+    initial_value: 30
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: x
+    entity_category: config
+
+sensor:
+  - platform: template
+    id: demo_inverter_pv_power
+    device_id: demo_inverter
+    name: "PV power"
+    update_interval: never
+    accuracy_decimals: 0
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    filters:
+      - or:
+        - throttle: 10s
+        - delta: 10
+  - platform: template
+    id: demo_inverter_battery_voltage
+    device_id: demo_inverter
+    name: "Battery voltage"
+    update_interval: never
+    accuracy_decimals: 2
+    unit_of_measurement: V
+    device_class: voltage
+    state_class: measurement
+    filters:
+      - or:
+        - throttle: 10s
+        - delta: 0.01
+  - platform: template
+    id: demo_inverter_battery_current
+    device_id: demo_inverter
+    name: "Battery current"
+    update_interval: never
+    accuracy_decimals: 1
+    unit_of_measurement: A
+    device_class: current
+    state_class: measurement
+    filters:
+      - or:
+        - throttle: 10s
+        - delta: 0.1
+  - platform: template
+    id: demo_inverter_battery_power
+    device_id: demo_inverter
+    name: "Battery power"
+    update_interval: never
+    accuracy_decimals: 0
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    filters:
+      - or:
+        - throttle: 10s
+        - delta: 10
+  # + = import
+  - platform: template
+    id: demo_inverter_grid_power
+    device_id: demo_inverter
+    name: "Grid power"
+    update_interval: never
+    accuracy_decimals: 0
+    unit_of_measurement: W
+    device_class: power
+    state_class: measurement
+    filters:
+      - or:
+        - throttle: 10s
+        - delta: 10
+
+text_sensor:
+  - platform: template
+    id: demo_inverter_state
+    device_id: demo_inverter
+    name: "Inverter state"
+    update_interval: never
+    icon: mdi:state-machine
+  - platform: template
+    id: demo_scenario_state
+    device_id: demo_inverter
+    name: "Scenario state"
+    update_interval: never
+    icon: mdi:movie-open-play
+
+interval:
+  - interval: ${yambms_update_interval}
+    then:
+      - lambda: |-
+          auto &packs = id(demo_bank_packs);
+          const uint32_t now = millis();
+
+          // +---------------------------------------------------------------
+          // | Scenario
+          // +---------------------------------------------------------------
+          static std::string scenario;
+          static uint32_t scenario_ms = 0;
+          const std::string selected = id(demo_scenario).current_option().str();
+          const bool scenario_start = (selected != scenario);
+          if (scenario_start)
+          {
+            scenario = selected;
+            scenario_ms = now;   // the day starts again at sunrise
+            ESP_LOGI("demo", "Scenario: %s", scenario.c_str());
+          }
+          const float t = (now - scenario_ms) / 1000.0f;   // (s) real time since the scenario started
+          // true for `duration` seconds every `period` seconds, from `first` on
+          auto every = [&](float first, float period, float duration) {
+            return (t >= first) && (fmodf(t - first, period) < duration);
+          };
+          const float day_min = id(demo_inverter_day_duration).state;
+          const float day_s = (std::isnan(day_min) ? 20.0f : day_min) * 60.0f;   // (s) real time
+          const float target_state = id(demo_scenario_target_bms).state;
+          const int target = std::isnan(target_state) ? 2 : (int) target_state;
+
+          // None : the settings of the DEMO Simulator, no fault
+          enum PvMode { PV_MANUAL, PV_DAY, PV_CLOUDY, PV_NONE, PV_CONSTANT };
+          int pv_mode = (id(demo_inverter_pv_profile).current_option() == "Manual") ? PV_MANUAL : PV_DAY;
+          float pv_peak = id(demo_inverter_pv_peak_power).state;
+          float load = id(demo_inverter_load_power).state;
+          float start_soc = NAN;        // all packs, set when the scenario starts
+          float ambient = NAN;          // all packs
+          float imbalance = NAN;        // target, set when the scenario starts
+          float imbalance_others = NAN; // the other packs. NaN : their default
+          float balance_factor = 1;     // target
+          float branch_r = 0;           // target
+          float time_scale = NAN;       // all packs. NaN : the Time scale number
+          bool offline = false, all_offline = false, nan_value = false, ccl_zero = false;
+          bool uses_target = false;
+          std::string phase;            // shown in Scenario state
+          static float float_t = -1;    // (s) first Float of `Heavy load in Float`
+          static float cutoff_t = -1;   // (s) first Cut-Off of `BMS dropout in Cut-Off`
+          if (scenario_start) float_t = cutoff_t = -1;
+
+          if (scenario != "None")
+          {
+            pv_mode = PV_DAY;
+            pv_peak = 12000;
+            load = 3000;
+            start_soc = 85;
+          }
+          if (scenario == "Cloudy day")           pv_mode = PV_CLOUDY;
+          else if (scenario == "Deep discharge")  { pv_mode = PV_NONE; load = 8000; start_soc = 95; }
+          else if (scenario == "Cold")            { ambient = -5; start_soc = 50; }
+          else if (scenario == "Hot")             { ambient = 56; start_soc = 50; }
+          else if (scenario == "Imbalanced pack") { imbalance = 2.5; balance_factor = 0.1; uses_target = true; }
+          else if (scenario == "BMS dropout")     { offline = every(60, 240, 45); uses_target = true; start_soc = 95; }
+          else if (scenario == "All BMS dropout") { all_offline = every(60, 240, 30); start_soc = 95; }
+          else if (scenario == "NaN value")       { nan_value = every(60, 180, 30); uses_target = true; }
+          else if (scenario == "BMS CCL 0 A")     { ccl_zero = true; uses_target = true; }
+          else if (scenario == "Weak cell discharge")
+          {
+            // A low cell close to UVP + 0.20V while the pack voltage is still above the
+            // discharge voltage : the load keeps going, the cell drops and recovers
+            pv_mode = PV_NONE;
+            start_soc = 10;
+            imbalance = 10;
+            time_scale = 1;
+            uses_target = true;
+            const bool heavy = (fmodf(t, 60) < 40);
+            load = heavy ? 6000 : 1000;
+            phase = heavy ? "heavy load" : "light load";
+          }
+          else if (scenario == "Heavy load in Float")
+          {
+            start_soc = 95;
+            if ((float_t < 0) && (id(yambms${yambms_id}_var_charge_status) == "Float")) float_t = t;
+            if (float_t < 0)              phase = "waiting for Float";
+            else if (t < float_t + 60)    phase = "Float";
+            else if (t < float_t + 90)    { pv_mode = PV_NONE; load = 15000; phase = "heavy load"; }
+            else                          { load = 1000; phase = "after the heavy load"; }
+          }
+          else if (scenario == "Uneven parallel packs")
+          {
+            start_soc = 60;
+            pv_peak = 18000;
+            load = 1000;
+            branch_r = 0.006;
+            uses_target = true;
+            const float peak_t = day_s / 2 + 60;   // 1min after nightfall
+            if ((t >= peak_t) && (t < peak_t + 40)) { load = 16000; phase = "discharge peak"; }
+          }
+          else if (scenario == "Uneven packs, end of charge")
+          {
+            pv_mode = PV_CONSTANT;
+            start_soc = 97;
+            load = 1000;
+            branch_r = 0.006;
+            time_scale = 1;
+            // Balanced cells : Fake Equalizing must not hold the Cut-Off timer
+            imbalance = 0.05;
+            imbalance_others = 0.05;
+            uses_target = true;
+          }
+          else if (scenario == "BMS dropout in Cut-Off")
+          {
+            // The Cut-Off timer ends while the target BMS is offline
+            pv_mode = PV_CONSTANT;
+            start_soc = 85;   // the Rebulk SoC : back to Bulk, even after a Float
+            // Balanced cells : Fake Equalizing must not hold the Cut-Off timer
+            imbalance = 0.05;
+            imbalance_others = 0.05;
+            uses_target = true;
+            if ((cutoff_t < 0) && (id(yambms${yambms_id}_var_charge_status) == "Cut-Off")) cutoff_t = t;
+            if (cutoff_t < 0)              phase = "waiting for Cut-Off";
+            else if (t < cutoff_t + 150)   phase = "Cut-Off";
+            else if (t < cutoff_t + 210)   offline = true;
+            else                           phase = "after the dropout";
+          }
+
+          for (auto &p : packs)
+          {
+            const bool is_target = (p.first == target);
+            p.second[${DEMO_PACK_AMBIENT}] = ambient;
+            if (scenario_start)
+            {
+              const float pack_imbalance = is_target ? imbalance : imbalance_others;
+              p.second[${DEMO_PACK_IMBALANCE}] = std::isnan(pack_imbalance) ? -1 : pack_imbalance;
+              p.second[${DEMO_PACK_SOC}] = start_soc;
+            }
+            p.second[${DEMO_PACK_BALANCE}] = is_target ? balance_factor : 1;
+            p.second[${DEMO_PACK_OFFLINE}] = (all_offline || (is_target && offline)) ? 1 : 0;
+            p.second[${DEMO_PACK_NAN}] = (is_target && nan_value) ? 1 : 0;
+            p.second[${DEMO_PACK_CCL_ZERO}] = (is_target && ccl_zero) ? 1 : 0;
+            p.second[${DEMO_PACK_BRANCH_R}] = is_target ? branch_r : 0;
+            p.second[${DEMO_PACK_TIME_SCALE}] = time_scale;
+          }
+
+          std::string scenario_state;
+          if (scenario == "None")                          scenario_state = "Settings of the DEMO Simulator";
+          else if (uses_target && !packs.count(target))    scenario_state = "No DEMO BMS " + std::to_string(target);
+          else if (all_offline)                            scenario_state = "All BMS offline";
+          else if (offline)                                scenario_state = "BMS " + std::to_string(target) + " offline";
+          else if (nan_value)                              scenario_state = "BMS " + std::to_string(target) + " max cell voltage NaN";
+          else if (ccl_zero)                               scenario_state = "BMS " + std::to_string(target) + " max charge current 0A";
+          else if (scenario == "Imbalanced pack")          scenario_state = "BMS " + std::to_string(target) + " imbalanced";
+          else if (!phase.empty())                         scenario_state = "Running, " + phase;
+          else                                             scenario_state = "Running";
+          if (id(demo_scenario_state).state != scenario_state) id(demo_scenario_state).publish_state(scenario_state);
+
+          // +---------------------------------------------------------------
+          // | PV and load
+          // +---------------------------------------------------------------
+          float pv = 0;
+          if (pv_mode == PV_MANUAL)
+            pv = id(demo_inverter_manual_pv_power).state;
+          else if (pv_mode == PV_CONSTANT)
+            pv = pv_peak;
+          else if (pv_mode != PV_NONE)
+          {
+            const uint32_t day_ms = (uint32_t) (day_s * 1000.0f);
+            const float day_phase = (float) ((now - scenario_ms) % day_ms) / (float) day_ms;   // 0 to 1 : day, then night
+            if (day_phase < 0.5f) pv = pv_peak * sinf(day_phase * 2.0f * M_PI);
+            if (pv_mode == PV_CLOUDY)
+            {
+              static const float clouds[] = {1.0f, 0.25f, 0.9f, 0.1f, 0.6f, 1.0f, 0.15f, 0.8f, 0.4f, 1.0f};
+              pv *= clouds[(uint32_t) (t / 20.0f) % (sizeof(clouds) / sizeof(clouds[0]))];
+            }
+          }
+          if (std::isnan(pv)) pv = 0;
+          if (std::isnan(load)) load = 0;
+
+          // +---------------------------------------------------------------
+          // | Requests of YamBMS, read only
+          // +---------------------------------------------------------------
+          const float cvl = id(yambms${yambms_id}_requested_charge_voltage).state;
+          const float ccl = id(yambms${yambms_id}_requested_charge_current).state;
+          const float dcl = id(yambms${yambms_id}_requested_discharge_current).state;
+          const float dvl = id(yambms${yambms_id}_requested_discharge_voltage).state;
+          const bool bms_link = id(yambms${yambms_id}_var_initialized) &&
+                                !std::isnan(cvl) && !std::isnan(ccl) &&
+                                !std::isnan(dcl) && !std::isnan(dvl);
+
+          // +---------------------------------------------------------------
+          // | Packs : one step each, with the current of the last solve
+          // +---------------------------------------------------------------
+          for (auto &s : id(demo_bank_steps)) s.second();
+
+          // +---------------------------------------------------------------
+          // | Bank solve
+          // +---------------------------------------------------------------
+          // Packs in the bank : R > 0. A pack blocking the direction of its own
+          // current is taken out, and the bank is solved again.
+          std::map<int, bool> in_bank;
+          for (auto const &p : packs) in_bank[p.first] = (p.second[${DEMO_PACK_R}] > 0);
+
+          // A scenario start sets the SoC of every pack, and each pack applies it in its step
+          // above. A pack that could not, its parameters not read yet, does not share the
+          // state of the others, and solving the bank would move hundreds of amps between
+          // them : the bank stays at rest instead.
+          bool soc_pending = false;
+          for (auto const &p : packs)
+            if (in_bank[p.first] && !std::isnan(p.second[${DEMO_PACK_SOC}])) soc_pending = true;
+
+          float current = 0, voltage = NAN;
+          std::string state;
+          for (size_t pass = 0; pass <= packs.size(); pass++)
+          {
+            // V_bank = (I + sum(E/R)) / sum(1/R)
+            float g = 0, h = 0;
+            for (auto const &p : packs)
+            {
+              if (!in_bank[p.first]) continue;
+              g += 1.0f / p.second[${DEMO_PACK_R}];
+              h += p.second[${DEMO_PACK_E}] / p.second[${DEMO_PACK_R}];
+            }
+            if (g <= 0) { current = 0; voltage = NAN; state = "No battery"; break; }
+
+            const float v_open = h / g;
+            const float wanted = (pv - load) / v_open;
+            if (soc_pending)
+            {
+              current = 0;
+              state = "Idle";
+            }
+            else if (!bms_link)
+            {
+              current = 0;
+              state = "No BMS link";
+            }
+            else if (wanted >= 0)
+            {
+              const float cv_limit = std::max(cvl * g - h, 0.0f);   // V_bank <= CVL
+              current = std::min({wanted, ccl, cv_limit});
+              state = (current <= 0) ? "Idle" :
+                      (current == cv_limit) ? "Charging (CVL)" :
+                      (current == ccl) ? "Charging (CCL)" : "Charging";
+            }
+            else
+            {
+              const float dv_limit = std::min(dvl * g - h, 0.0f);   // V_bank >= discharge voltage
+              current = std::max({wanted, -dcl, dv_limit});
+              state = (current >= 0) ? "Idle" :
+                      (current == dv_limit) ? "Discharging (discharge voltage)" :
+                      (current == -dcl) ? "Discharging (DCL)" : "Discharging";
+            }
+            voltage = (current + h) / g;
+
+            bool blocked = false;
+            for (auto const &p : packs)
+            {
+              if (!in_bank[p.first]) continue;
+              const float i = (voltage - p.second[${DEMO_PACK_E}]) / p.second[${DEMO_PACK_R}];
+              if ((i > 0 && p.second[${DEMO_PACK_CHARGE_OK}] < 0.5f) ||
+                  (i < 0 && p.second[${DEMO_PACK_DISCHARGE_OK}] < 0.5f))
+              {
+                in_bank[p.first] = false;
+                blocked = true;
+              }
+            }
+            if (!blocked) break;
+          }
+
+          for (auto &p : packs)
+            p.second[${DEMO_PACK_CURRENT}] = (in_bank[p.first] && !std::isnan(voltage) && !soc_pending) ?
+                (voltage - p.second[${DEMO_PACK_E}]) / p.second[${DEMO_PACK_R}] : 0.0f;
+
+          // +---------------------------------------------------------------
+          // | Publish
+          // +---------------------------------------------------------------
+          const float battery_power = std::isnan(voltage) ? 0.0f : voltage * current;
+          id(demo_inverter_pv_power).publish_state(pv);
+          id(demo_inverter_battery_voltage).publish_state(voltage);
+          id(demo_inverter_battery_current).publish_state(current);
+          id(demo_inverter_battery_power).publish_state(battery_power);
+          id(demo_inverter_grid_power).publish_state(load + battery_power - pv);
+          if (id(demo_inverter_state).state != state) id(demo_inverter_state).publish_state(state);
