@@ -1,5 +1,5 @@
-# Updated : 2026.08.26
-# Version : 1.2.1
+# Updated : 2026.12.31
+# Version : 1.2.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -51,15 +51,12 @@ packages:
 
 esp32:
   variant: esp32
+  flash_mode: dio # use Dual IO (dio) instead of Quad IO (qio) to prevent boot loop after flashing
   cpu_frequency: 240MHz
   framework:
     type: esp-idf
     advanced:
       loop_task_stack_size: ${loop_task_stack_size}
-
-esphome:
-  platformio_options:
-    board_build.flash_mode: dio # use Dual IO (dio) instead of Quad IO (qio) to prevent boot loop after flashing
 
 wifi:
   id: my_network
