@@ -6,6 +6,10 @@
 ![GitHub forks](https://img.shields.io/github/forks/Sleeper85/esphome-yambms)
 ![GitHub watchers](https://img.shields.io/github/watchers/Sleeper85/esphome-yambms)
 
+* YamBMS dev :
+  * Added `Auto Balancer`: allows balancing only at low current (shunt or BMS current), for external balancers and BMS internal balancers. Balancing is only blocked when the max cell voltage is at or above `Auto Balancer Active Voltage` (default `3.38V`, `0` = any voltage), so the balancers are not switched on and off where they would not run anyway
+  * Added writable balance switch over RS485 modbus: balancer register `5`, BMS register `35`
+
 * YamBMS 1.8.3 :
   * New `Pylontech` BMS packages (RS232 console), with the [esphome-pylontech](https://github.com/Dackara/esphome-pylontech) component : `bms_sensors_Pylontech_RS232_top.yaml` is included once per console and polls the whole rack, `bms_combine_Pylontech_RS232_module.yaml` once per module, each module being its own YamBMS BMS. The cell OVP, cell UVP and balance trigger voltage are not reported by the console : they default to 3.60 V, 2.97 V and 0.030 V and can be changed with the `pylontech_cell_ovp`, `pylontech_cell_uvp` and `pylontech_balance_trigger_voltage` vars, see the [LP](../../../examples/single-node/LP_BMS_example_Pylontech_RS232.yaml) and [RP](../../../examples/single-node/RP_BMS_example_Pylontech_RS232.yaml) examples
   * CANBUS 2.8.0 : New `EG4` CAN protocol : the `LuxPower` frames, `EG4-LL` in `0x35E`, and the per-pack answer to the EG4 inverter's `0x405` request, with the new `canbus_reported_packs` var to choose the BMS a bus answers for, see [documentation](../YamBMS_functions.md#eg4-per-pack-data-can-protocol-eg4)

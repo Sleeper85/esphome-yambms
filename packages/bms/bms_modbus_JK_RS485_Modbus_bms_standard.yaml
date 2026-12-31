@@ -1,5 +1,5 @@
-# Updated : 2026.12.29
-# Version : 1.5.0
+# Updated : 2027.01.01
+# Version : 1.5.1
 # GitHub  : https://github.com/syssi/esphome-jk-bms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -26,3 +26,4 @@ packages:
     vars:
       bms_jk_model: ${bms_jk_model | default('PB')}
   bms_combine: !include bms_modbus_server.yaml
+  bms_balance_switch: !include bms_modbus_server_balance_switch.yaml
