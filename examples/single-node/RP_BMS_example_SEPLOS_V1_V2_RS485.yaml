@@ -1,5 +1,5 @@
-# Updated : 2026.02.16
-# Version : 1.1.5
+# Updated : 2026.12.31
+# Version : 1.1.6
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -50,11 +50,11 @@
           bms_max_discharge_current: '100' # A. Used to calculate maximum discharge current
           bms_cell_ovp: '3.650' # V. Used by 'Auto CCL' functions
           bms_cell_uvp: '2.800' # V. Used by 'Auto DCL' functions and to calculate maximum discharge voltage
-          bms_balance_trigger_voltage: '0.010' # V. Used by 'Auto CVL' functions
-          # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it
-          # from the cell spread and holds the Cut-Off timer while the pack balances, instead of ending the charge.
-          # Warning: a BMS without a balancer (or with balancing disabled) never closes its cell spread, so it can
-          # stay in Cut-Off a long time, until the EOC timer (30min default) ends the charge, or forever if disabled.
+          bms_balance_trigger_voltage: '0.010' # V. Balancing threshold set in your BMS, also used by 'Auto CVL'
+          # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it from the
+          # cell spread: balancing from bms_balance_trigger_voltage, finished 1 mV below it. That value must be the
+          # one set in your BMS. A lower value, or a BMS without a balancer or with balancing disabled, keeps the charge
+          # in Cut-Off until the EOC timer (30min default) ends it, or forever if disabled. When in doubt, do not lower it.
           bms_fake_equalizing_enabled: 'false' # true/false, false by default
           bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
       # BMS 2
@@ -71,11 +71,11 @@
           bms_max_discharge_current: '100' # A. Used to calculate maximum discharge current
           bms_cell_ovp: '3.650' # V. Used by 'Auto CCL' functions
           bms_cell_uvp: '2.800' # V. Used by 'Auto DCL' functions and to calculate maximum discharge voltage
-          bms_balance_trigger_voltage: '0.010' # V. Used by 'Auto CVL' functions
-          # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it
-          # from the cell spread and holds the Cut-Off timer while the pack balances, instead of ending the charge.
-          # Warning: a BMS without a balancer (or with balancing disabled) never closes its cell spread, so it can
-          # stay in Cut-Off a long time, until the EOC timer (30min default) ends the charge, or forever if disabled.
+          bms_balance_trigger_voltage: '0.010' # V. Balancing threshold set in your BMS, also used by 'Auto CVL'
+          # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it from the
+          # cell spread: balancing from bms_balance_trigger_voltage, finished 1 mV below it. That value must be the
+          # one set in your BMS. A lower value, or a BMS without a balancer or with balancing disabled, keeps the charge
+          # in Cut-Off until the EOC timer (30min default) ends it, or forever if disabled. When in doubt, do not lower it.
           bms_fake_equalizing_enabled: 'false' # true/false, false by default
           bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
       # BMS 3
@@ -92,10 +92,10 @@
           bms_max_discharge_current: '100' # A. Used to calculate maximum discharge current
           bms_cell_ovp: '3.650' # V. Used by 'Auto CCL' functions
           bms_cell_uvp: '2.800' # V. Used by 'Auto DCL' functions and to calculate maximum discharge voltage
-          bms_balance_trigger_voltage: '0.010' # V. Used by 'Auto CVL' functions
-          # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it
-          # from the cell spread and holds the Cut-Off timer while the pack balances, instead of ending the charge.
-          # Warning: a BMS without a balancer (or with balancing disabled) never closes its cell spread, so it can
-          # stay in Cut-Off a long time, until the EOC timer (30min default) ends the charge, or forever if disabled.
+          bms_balance_trigger_voltage: '0.010' # V. Balancing threshold set in your BMS, also used by 'Auto CVL'
+          # Fake Equalizing: this BMS does not report its balancing state. When enabled, YamBMS infers it from the
+          # cell spread: balancing from bms_balance_trigger_voltage, finished 1 mV below it. That value must be the
+          # one set in your BMS. A lower value, or a BMS without a balancer or with balancing disabled, keeps the charge
+          # in Cut-Off until the EOC timer (30min default) ends it, or forever if disabled. When in doubt, do not lower it.
           bms_fake_equalizing_enabled: 'false' # true/false, false by default
           bms_status_led_id: 'esp_light' # LED used to show status; default = esp_light, comment out to disable
