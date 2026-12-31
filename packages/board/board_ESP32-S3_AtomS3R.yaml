@@ -1,5 +1,5 @@
-# Updated : 2026.12.26
-# Version : 1.4.2
+# Updated : 2026.12.31
+# Version : 1.4.3
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -56,6 +56,7 @@ packages:
 esp32:
   variant: esp32s3
   flash_size: 8MB
+  flash_mode: dio # use Dual IO (dio) instead of Quad IO (qio) to prevent boot loop after flashing
   cpu_frequency: 240MHz
   framework:
     type: esp-idf
@@ -63,9 +64,6 @@ esp32:
       loop_task_stack_size: ${loop_task_stack_size}
 
 esphome:
-  platformio_options:
-    board_build.flash_mode: dio             # use Dual IO (dio) instead of Quad IO (qio) to prevent boot loop after flashing
-    board_upload.maximum_ram_size: 524288   # total size of the internal RAM in bits, it's the same for all ESP32-S3 ( 512KB )
   on_boot:
     - priority: 600
       then:
