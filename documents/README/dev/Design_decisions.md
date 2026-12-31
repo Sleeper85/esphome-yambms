@@ -18,6 +18,39 @@ threshold or voltage comparison reintroduces false EOC on overcast days.
 <!-- TODO maintainer: list the exact elements that must not be merged (timer, latched state,
 compound conditions) — see v1.7.1. -->
 
+### Fake Equalizing has no hysteresis on the cell spread
+
+**File:** `packages/bms/bms_options_fake_equalizing.yaml`
+
+While a BMS is equalizing, the Cut-Off timer is stopped, so an inferred flag that stays `true`
+after the BMS has finished holds the charge until the EOC timer, or for good with the EOC timer
+off. The flag must therefore always release once the BMS has stopped, and the spread rule is the
+BMS's own, as on a JK: balancing once the spread **reaches** `bms_balance_trigger_voltage`,
+finished as soon as it is **below** it, so at `trigger − 1 mV` or lower in reported millivolts.
+
+- **No margin below the trigger.** A BMS that has finished leaves a spread below its trigger,
+  nothing more is known. A JK stops right below its trigger, so a release at `trigger − 2 mV`,
+  as in the first version, left the flag on with no balancing going on. A BMS that keeps
+  balancing further below its trigger only gets released a little early, which is the
+  behaviour without the inference.
+- **Known limit: the BMS must compare what it reports.** A BMS that compares a finer reading
+  than the millivolt it reports may stop at 9.6 mV and report 10 mV: at a 10 mV trigger the
+  flag stays on, as in the first version. Starting at `> trigger` would cover that case, at
+  the cost of starting one millivolt later than the BMS: it was weighed and not retained, the
+  rule follows the BMS.
+- **The steadiness comes from a `delayed_on: 30s` filter, not from a margin in mV.** Every start
+  stops the Cut-Off timer and every stop restarts it from zero, so a flag toggling on a
+  reading that touches the trigger for a moment holds the charge as well as a stuck one. The
+  delay filters that on the start only: a stop is reported at once. Do not move it back to a
+  spread hysteresis.
+- **The voltage gate keeps its hysteresis** (`bms_fake_equalizing_hysteresis`, 30 mV below the
+  per-cell setpoint). The max cell sits on the setpoint for a long time, and releasing there
+  is not what ends a balancing phase, the spread is.
+
+The rule only holds if the declared trigger is the one set in the BMS. A lower value brings the
+stuck Cut-Off back, a higher one is safe. This is why the examples and the documentation ask for
+the BMS's own setting, and never suggest lowering it to balance further.
+
 ## The combiner pipeline
 
 **Files:** `packages/bms/bms_combine.yaml`, `packages/shunt/shunt_combine.yaml`,

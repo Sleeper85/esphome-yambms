@@ -1,5 +1,5 @@
-# Updated : 2026.11.19
-# Version : 1.1.1
+# Updated : 2026.12.31
+# Version : 1.1.2
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -39,19 +39,36 @@
 # |   which this pack's own balancer engages. bms_base_balancer.yaml resolves it to
 # |   the external balancer's value whenever one is online, to the BMS's otherwise.
 # |
-# |   START when BOTH are true :
+# |   START when BOTH are true, for 30s in a row :
 # |     max cell >= cell bulk setpoint             the pack is at the setpoint
-# |     AND (max - min) >= trigger voltage         the pack's own balancing threshold
+# |     AND (max - min) >= trigger voltage         the pack's own threshold
 # |
-# |   STOP when EITHER is true :
+# |   STOP as soon as EITHER is true :
 # |     max cell <  setpoint - hysteresis          the pack dropped off the setpoint
-# |     OR (max - min) < trigger - delta hyst.     the spread closed back below it
+# |     OR (max - min) <= trigger - 1 mV           below the pack's threshold
 # |
-# | Nothing is configurable but an on/off switch (off by default) and the two hysteresis margins, so
-# | the inference tracks the hardware instead of a constant that would fit no BMS in
-# | particular : the
-# | balance trigger voltage is 10 mV on a JK or a Seplos, 30 mV on an EG4. A pack that
-# | reports none at all never starts - there is no threshold worth inventing for it.
+# | The spread rule is the BMS's own, with no hysteresis, as on a JK : it balances
+# | from its trigger voltage, and stops as soon as the spread is below it, so at
+# | least one reported millivolt lower. A BMS that has finished balancing therefore
+# | leaves a spread below its trigger voltage, which always releases the flag. A
+# | wider margin would not : a BMS that stops right below its trigger leaves the
+# | spread inside that margin, and the flag would hold the Cut-Off timer until the
+# | EOC timer, or forever with the EOC timer off.
+# |
+# | This relies on the BMS comparing the spread at the resolution it reports it at.
+# | A BMS that compares a finer reading may stop at 9.6 mV and report 10 mV : the
+# | flag then stays on at a 10 mV trigger, like the first version did.
+# |
+# | The 30s `delayed_on` filter keeps a reading that jumps to the trigger for a moment
+# | from starting the flag : every start stops the Cut-Off timer and every stop
+# | restarts it from zero, so a flag toggling on noise would hold the charge just as
+# | well. A real balancing phase lasts minutes, a stop is applied at once.
+# |
+# | Nothing is configurable but an on/off switch (off by default) and the voltage
+# | hysteresis, so the inference tracks the hardware instead of a constant that would
+# | fit no BMS in particular : the balance trigger voltage is 10 mV on a JK or a
+# | Seplos, 30 mV on an EG4. A pack that reports none at all never starts - there is
+# | no threshold worth inventing for it.
 # |
 # | The spread condition is what keeps this honest : a pack that reaches the setpoint
 # | already balanced has nothing to equalize, so it reports false and the Cut-Off
@@ -78,8 +95,12 @@
 # |
 # | A BMS that cannot read its balancing threshold over its protocol exposes it as the
 # | `bms_balance_trigger_voltage` var instead, to be set at import - Seplos V1/V2 and
-# | V3, EG4 LL v2 and JK RS485 DISPLAY all work that way. Declare your unit's actual
-# | setting there : it is what this package compares the spread against.
+# | V3, EG4 LL v2 and JK RS485 DISPLAY all work that way. Declare there the value set
+# | in your BMS, not the spread you would like to reach : it is what this package
+# | compares the spread against. A value below the real setting brings the stuck
+# | Cut-Off back - the BMS stops with a spread at or above the declared trigger,
+# | and the flag never releases. A value above it only ends the charge before the BMS has
+# | finished, the behaviour without this package.
 # +--------------------------------------------------------------------------------+
 # | Included by default, DISABLED by default - set the var to enable it
 # +--------------------------------------------------------------------------------+
@@ -87,8 +108,8 @@
 # |   bms_fake_equalizing_enabled: 'true'  in the vars of each BMS include
 # |
 # | It is off by default because it stops the Cut-Off timer while the spread stays
-# | above the trigger voltage. A pack that does not actually balance - no balancer,
-# | balancing disabled in the BMS, or a balancer too weak for the pack - never closes
+# | at or above the trigger voltage. A pack that does not actually balance - no
+# | balancer, balancing disabled in the BMS, or a balancer too weak for the pack - never closes
 # | its spread : the charge then stays in Cut-Off until the EOC timer ends it (30min
 # | by default), or indefinitely if the 'EOC Timer enabled' switch is off.
 # | Enable it only once you know your pack balances at the configured trigger voltage.
@@ -130,13 +151,14 @@
 #         vars:
 #           bms_id: '1'
 #           # ... other vars of your BMS ...
-#           bms_balance_trigger_voltage: '0.010'           # V. Your BMS's balancing threshold
-#           bms_fake_equalizing_enabled: 'true'            # Optional : true/false, false by default
-#           bms_fake_equalizing_hysteresis: '0.030'        # Optional : 0.030 by default
-#           bms_fake_equalizing_delta_hysteresis: '0.002'  # Optional : 0.002 by default
+#           bms_balance_trigger_voltage: '0.010'      # V. The balancing threshold set in your BMS
+#           bms_fake_equalizing_enabled: 'true'       # Optional : true/false, false by default
+#           bms_fake_equalizing_hysteresis: '0.030'   # Optional : 0.030 by default
 #
 # | The one worth setting is `bms_balance_trigger_voltage` : it is your BMS's own
 # | balancing threshold, it also feeds 'Auto CVL', and the rest is fine as it is.
+# | `bms_fake_equalizing_delta_hysteresis` was removed : the spread rule has no
+# | hysteresis, and a value left in a YAML is ignored.
 # |
 # | Or set them once for every BMS in the root `substitutions:` block.
 # | To turn the inference on for one BMS : bms_fake_equalizing_enabled: 'true'
@@ -149,7 +171,7 @@ substitutions:
   # | Nothing here is a threshold : the two references come from elsewhere.
   # | The voltage anchor is the per-cell bulk setpoint, from the core.
   # | The spread anchor is `bms_balance_trigger_voltage`, from the BMS itself.
-  # | What is left is an on/off switch and the two hysteresis margins.
+  # | What is left is an on/off switch and the voltage hysteresis.
   # +--------------------------------------------------------------------------------+
   # 'true' / 'false'. Off by default : the flag reports the constant false its package
   # used to hardcode. Set to 'true' to turn the inference on for this BMS. A switch is
@@ -162,14 +184,13 @@ substitutions:
   # (V) how far below the bulk setpoint the max cell may fall before balancing stops.
   # Without it the state toggles on every tick while the max cell sits on the setpoint.
   bms_fake_equalizing_hysteresis: '0.030'
-  # (V) how far below the balance trigger voltage the spread may fall before balancing
-  # stops. Resolved to whole millivolts, the resolution the cells are reported at :
-  # a value finer than 0.001 has no effect.
-  bms_fake_equalizing_delta_hysteresis: '0.002'
 
 binary_sensor:
   # equalizing (inferred)
   - id: !extend bms${bms_id}_bms_equalizing
+    # A start must hold for 30s, a stop is applied at once : see the header.
+    filters:
+      - delayed_on: 30s
     lambda: |-
       static bool balancing = false;
 
@@ -210,18 +231,22 @@ binary_sensor:
       // the hysteresis, orders of magnitude above that error.
       int delta_mv   = (int) roundf((max_cell_v - min_cell_v) * 1000.0f);
       int trigger_mv = (int) roundf(trigger_v * 1000.0f);
-      int hyst_mv    = (int) roundf(${bms_fake_equalizing_delta_hysteresis} * 1000.0f);
+
+      // The spread rule is the BMS's own, with no hysteresis : it balances from the
+      // trigger, and stops once the spread is below it, so at trigger - 1 mV or lower
+      // (see the header). Only the voltage gate has a hysteresis.
+      bool at_trigger = (delta_mv >= trigger_mv);
 
       if (!balancing)
       {
         // Start : at the setpoint AND spread up to what makes this BMS balance
-        balancing = (max_cell_v >= cell_bulk_v) && (delta_mv >= trigger_mv);
+        balancing = (max_cell_v >= cell_bulk_v) && at_trigger;
       }
       else
       {
-        // Stop : fell off the setpoint OR the spread closed back below the trigger
+        // Stop : fell off the setpoint OR the spread is below the trigger
         balancing = (max_cell_v >= cell_bulk_v - ${bms_fake_equalizing_hysteresis}) &&
-                    (delta_mv >= trigger_mv - hyst_mv);
+                    at_trigger;
       }
 
       return balancing;

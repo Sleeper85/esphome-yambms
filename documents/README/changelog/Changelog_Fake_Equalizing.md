@@ -64,13 +64,13 @@ is balancing, and no threshold worth inventing for it: the inference simply stay
 the way and the behaviour is the one you have today.
 
 ```
-  START when BOTH are true
+  START when BOTH are true, for 30s in a row
     max cell >= cell_bulk_v                     the pack is at the setpoint
     AND (max - min) >= trigger voltage          its own balancing threshold
 
-  STOP when EITHER is true
+  STOP as soon as EITHER is true
     max cell <  cell_bulk_v - hysteresis        the pack dropped off the setpoint
-    OR (max - min) <  trigger - delta hyst.     the spread closed back below it
+    OR (max - min) <= trigger - 1 mV            below its own threshold
 ```
 
 The **spread condition is what keeps this honest**. A pack that reaches the setpoint
@@ -78,9 +78,25 @@ already balanced has nothing to equalize: it reports `false` and the Cut-Off tim
 its job normally. A plain voltage comparison, with no spread condition, would report
 balancing forever and push every single charge to the EOC timer ceiling.
 
-The **two hysteresis margins** exist because both references are sat *on* at top of
-charge: the max cell rests on the setpoint for a long time, and the spread hovers around
-the trigger voltage. Without them the state would toggle on every tick.
+The **spread rule is the BMS's own**, as on a JK: balancing from its trigger voltage,
+stopped as soon as the spread is below it, so at least one reported millivolt lower. There
+is no hysteresis on the spread, and that is what makes the inference end: a BMS that has
+finished balancing always leaves a spread below its trigger voltage. A wider margin would
+not, see [6. The spread rule follows the BMS](#6-the-spread-rule-follows-the-bms).
+
+> [!NOTE]
+> This relies on the BMS comparing the spread at the resolution it reports it at, the
+> millivolt. A BMS that compares a finer reading may stop balancing at 9.6 mV and report
+> 10 mV: at a 10 mV trigger, the flag then stays on until the max cell leaves the setpoint
+> or the EOC timer ends the charge.
+
+**Two filters keep the state from toggling.** The max cell rests on the setpoint for a
+long time at the top of charge, so the voltage gate has a hysteresis: the flag stops only
+when the max cell falls `30 mV` below the setpoint. The spread reading can touch the
+trigger for a moment, so a start must hold for **30s** before it is reported. A stop is
+reported at once. This matters because every start stops the Cut-Off timer and every stop
+restarts it from zero: a flag toggling on measurement noise would hold the charge just as
+well as a flag stuck at `true`.
 
 The spread and its threshold are compared as whole millivolts, the resolution the cells
 are reported at. This is not cosmetic: `3.450f - 3.445f` evaluates to `0.005000114`, so a
@@ -164,29 +180,49 @@ They now expose it like the others with the following default values:
         vars:
           bms_id: '1'
           # ... other vars of your BMS ...
-          bms_balance_trigger_voltage: '0.010'           # V. Your BMS's balancing threshold
-          bms_fake_equalizing_enabled: 'true'            # Optional : true/false, false by default
-          bms_fake_equalizing_hysteresis: '0.030'        # Optional : 0.030 by default
-          bms_fake_equalizing_delta_hysteresis: '0.002'  # Optional : 0.002 by default
+          bms_balance_trigger_voltage: '0.010'      # V. The balancing threshold set in your BMS
+          bms_fake_equalizing_enabled: 'true'       # Optional : true/false, false by default
+          bms_fake_equalizing_hysteresis: '0.030'   # Optional : 0.030 by default
 ```
 
-Set it to what your BMS is actually configured for. On a JK you can read and change it in
-the BMS itself; on an EG4 it may not be adjustable, in which case leave the default.
+**Declare the value set in your BMS, not the spread you would like to reach.** The
+inference describes what your BMS does, it does not make it balance any further:
+
+- **A value below the real setting brings back a stuck Cut-Off.** The BMS stops balancing
+  with a spread at or above the declared trigger, so the flag never releases: the charge ends on
+  the EOC timer (`30min` by default), or never if the `EOC Timer enabled` switch is off.
+- **A value above the real setting is safe.** The flag releases before the BMS has
+  finished, and the charge ends on the Cut-Off timer, as it did without the inference.
+
+So when in doubt, do not lower the default. Read the setting in your BMS where you can.
+What is known so far:
+
+| BMS | Start of balancing | Stop of balancing |
+|---|---|---|
+| JK | from `Balance Trigger Voltage`, with the max cell above `Start Balance Voltage`. Read and changed in the BMS itself. | no separate setting: it stops below the trigger. |
+| Seplos V1/V2, V3 | not documented for the BMS itself, `0.01` by default here. Check the value in the Seplos software. | not documented. |
+| EG4 LL V2 | not adjustable. Sources give 20 mV or 40 mV depending on the model and firmware, `0.03` by default here. | not documented. |
+
+A BMS that keeps balancing below its trigger, down to a separate stop value, is handled on
+the safe side: the flag releases as soon as the spread is below the trigger, and the BMS
+finishes on its own if the charge goes on.
 
 ### The rest
 
-An on/off switch and two margins around the references. No threshold among them, and the
-defaults are fine for any pack.
+An on/off switch and a margin around the voltage reference. No threshold among them, and
+the defaults are fine for any pack.
 
 | Substitution | Default | Meaning |
 |---|---|---|
 | `bms_fake_equalizing_enabled` | `'false'` | set to `'true'` to turn the inference on for this BMS |
 | `bms_fake_equalizing_hysteresis` | `0.030` | how far below the bulk setpoint the max cell may fall before balancing stops |
-| `bms_fake_equalizing_delta_hysteresis` | `0.002` | how far below the trigger voltage the spread may fall before balancing stops |
 
-All of them can be passed per BMS as above, or set once for every BMS in the root
-`substitutions:` block. The spread values are resolved to whole millivolts, the resolution
-the cells are reported at, so a value finer than `0.001` has no effect.
+Both can be passed per BMS as above, or set once for every BMS in the root
+`substitutions:` block.
+
+`bms_fake_equalizing_delta_hysteresis` was removed: the spread rule has no hysteresis,
+see [6. The spread rule follows the BMS](#6-the-spread-rule-follows-the-bms). A value left
+in a YAML is ignored.
 
 ### To enable the inference
 
@@ -199,10 +235,11 @@ Turn it on per BMS, without editing any package:
 
 > [!WARNING]
 > Enable it only if the pack actually balances at the configured
-> `bms_balance_trigger_voltage`. A BMS without a balancer, with balancing disabled, or
-> with a balancer too weak for the pack never closes its cell spread: the Cut-Off timer
-> stays stopped and the charge can stay in Cut-Off for a long time, until the EOC timer
-> ends it (`30min` by default), or indefinitely if the `EOC Timer enabled` switch is off.
+> `bms_balance_trigger_voltage`. A BMS without a balancer, with balancing disabled, with
+> a balancer too weak for the pack, or with a trigger set higher than the declared one
+> never brings its cell spread back to the declared trigger: the Cut-Off timer stays
+> stopped and the charge can stay in Cut-Off for a long time, until the EOC timer ends it
+> (`30min` by default), or indefinitely if the `EOC Timer enabled` switch is off.
 
 To turn it off again, set it back to `'false'`. Do *not* try to disable it by raising
 `bms_balance_trigger_voltage` instead — that value also feeds `Auto CVL`, where it means
@@ -214,9 +251,9 @@ before the PI clamps.
 The inference is disabled by default, so nothing changes until you enable it. Once
 enabled on one of the four BMS above, the `balancing` entity turns on at the top
 of charge as soon as your cells are spread by as much as your BMS's own
-`bms_balance_trigger_voltage` — 10 mV on a Seplos or a JK, 30 mV on an EG4 unless you
-declared otherwise. The charge then runs until the spread closes back below that, or
-until the EOC timer expires, instead of being cut short by the Cut-Off timer. That is the
+`bms_balance_trigger_voltage` for 30s — 10 mV on a Seplos or a JK, 30 mV on an EG4 unless
+you declared otherwise. The charge then runs until the spread is back below that,
+or until the EOC timer expires, instead of being cut short by the Cut-Off timer. That is the
 intended fix, but it *is* a change in charge termination, so watch a couple of cycles
 after enabling it.
 
@@ -224,6 +261,34 @@ The risk is bounded on the safe side. A false positive can only extend the charg
 the EOC timer, which exists for exactly that purpose, as long as the `EOC Timer enabled`
 switch is on. A false negative simply restores
 the previous behaviour.
+
+## 6. The spread rule follows the BMS
+
+*YamBMS dev* — `bms_options_fake_equalizing.yaml` 1.1.2
+
+The first version stopped the flag only when the spread fell **2 mV below** the trigger
+voltage (`bms_fake_equalizing_delta_hysteresis`). That margin was meant to keep the state
+from toggling, but it described a BMS that keeps balancing below its own trigger. A BMS
+that stops right at its trigger, as a JK does, leaves the spread between the trigger and
+that margin once it has finished. The flag then stayed `true` with no balancing going on,
+for as long as the max cell stayed within `30 mV` of the setpoint.
+
+While the flag is `true`, the core keeps the Cut-Off timer stopped, so:
+
+- with the `EOC Timer enabled` switch on (the default), every charge ended on the EOC
+  timer, `30min`, instead of the Cut-Off timer, `180s`;
+- with the switch off, the charge stayed in Cut-Off for good.
+
+The spread rule is now the BMS's own, with no margin, as on a JK: balancing from the
+trigger voltage, finished as soon as the spread is below it, by one millivolt or more. A
+BMS that has finished always leaves a spread below its trigger, so the flag always
+releases. The margin that kept the state steady is replaced by a 30s delay on the start,
+which filters a reading touching the trigger for a moment without holding back a stop.
+
+`bms_fake_equalizing_delta_hysteresis` is removed. A value left in a YAML is ignored.
+
+The fix relies on the declared trigger being the one set in the BMS: see
+[the one setting that matters](#the-one-setting-that-matters-bms_balance_trigger_voltage).
 
 ## Why not the original pull request
 
@@ -258,4 +323,4 @@ need to launch a weekly top-balance by hand when the hardware balancer is idle, 
 a balancer feature rather than a BMS one.
 
 Thanks to @haysdb for finding the problem and for the threshold model — start and stop on
-a spread with hysteresis is his, and it is the part that makes the inference trustworthy.
+a spread threshold is his, and it is the part that makes the inference trustworthy.

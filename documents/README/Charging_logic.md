@@ -110,14 +110,18 @@ Returning to the Bulk phase, going to `Wait` or a BMS dropout stops both timers.
 
 Some BMS balance their cells but never expose a balancing flag. YamBMS infers it for
 them, from the max cell reaching the bulk setpoint together with a cell spread that has
-reached `bms_balance_trigger_voltage`, the threshold at which that pack's own balancer
-engages, so the cut-off timer is held exactly as it would be with a
-BMS that reports the flag. A real external balancer, when one is online, always takes
-priority over the inference. It is available, but **disabled by default**, for Seplos V3,
-Seplos V1/V2, EG4 LL v2 and JK RS485 DISPLAY: enable it per BMS with
-`bms_fake_equalizing_enabled: 'true'`. A pack that does not actually balance (no balancer,
-balancing disabled, or a balancer too weak for the pack) never closes its cell spread, so
-the charge can stay in Cut-Off until the EOC timer ends it, or indefinitely if the
+reached `bms_balance_trigger_voltage`, the threshold at which that pack's own balancer engages.
+The spread rule is the BMS's own: balancing once the spread has been at or above the
+trigger for 30s in a row, finished as soon as it is back below it. So the cut-off timer is held
+exactly as it would be with a BMS that reports the flag, and released once the BMS has
+finished. A real external balancer, when one is online, always takes priority over the
+inference. It is available, but **disabled by default**, for Seplos V3, Seplos V1/V2,
+EG4 LL v2 and JK RS485 DISPLAY: enable it per BMS with `bms_fake_equalizing_enabled: 'true'`.
+
+`bms_balance_trigger_voltage` must be the value set in the BMS. A pack whose spread never
+comes back to the declared trigger (no balancer, balancing disabled, a balancer too weak
+for the pack, or a BMS set to a higher trigger than the declared one) keeps the flag on,
+so the charge can stay in Cut-Off until the EOC timer ends it, or indefinitely if the
 `EOC Timer enabled` switch is off. See
 [Changelog_Fake_Equalizing.md](changelog/Changelog_Fake_Equalizing.md) for the references
 it uses and how to tune it.
