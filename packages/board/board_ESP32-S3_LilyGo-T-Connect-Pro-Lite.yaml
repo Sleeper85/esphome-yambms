@@ -1,5 +1,5 @@
-# Updated : 2026.12.26
-# Version : 1.1.5
+# Updated : 2026.12.31
+# Version : 1.1.6
 # GitHub  : https://github.com/Sleeper85/esphome-yambms
 
 # YamBMS ( Yet another multi-BMS Merging Solution )
@@ -69,10 +69,6 @@ esp32:
     type: esp-idf
     advanced:
       loop_task_stack_size: ${loop_task_stack_size}
-
-esphome:
-  platformio_options:
-    board_build.flash_mode: dio             # use Dual IO (dio) instead of Quad IO (qio) to prevent boot loop after flashing
 
 logger:
   baud_rate: 0 # frees the 3rd UART and avoids some bugs like "WK2168 with canbus" or "BLE client with RS485 modbus"
