@@ -1,0 +1,32 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Heater switch of a remote BMS (bms_modbus_server_heating_switch.yaml on the
+# BMS node). Provides the switch bms${bms_id}_heating on the main YamBMS node.
+
+switch:
+  # heating switch
+  - platform: modbus_controller
+    modbus_controller_id: modbus_controller_bms${bms_id}
+    id: bms${bms_id}_heating
+    device_id: bms_${bms_id}
+    name: "Heating switch"
+    register_type: holding
+    address: 36
+    bitmask: 1

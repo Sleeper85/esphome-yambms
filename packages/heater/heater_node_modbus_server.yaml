@@ -1,0 +1,200 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# Heater node: Modbus RTU server for up to 16 heater outputs (pads).
+# Include this package once per node, then heater_pad.yaml once per pad.
+#
+# vars:
+#   heater_node_id:    1-9, Modbus address = 15<heater_node_id> (151-159)
+#   heater_pad_count:  number of heater_pad.yaml includes on this node
+#
+# substitutions (optional):
+#   heater_relay_on_spacing_ms: minimum time between two relays switching on
+#                               (limits the inrush current), default 1000
+#
+# YamBMS bus addresses: BMS = bms_id (1-99), balancer = 10<bms_id> (101-109),
+# heater node = 15<n> (151-159), shunt = 20<shunt_id> (201-209).
+
+# ===========================================================================
+# Heater node register map v1
+# One table, readable with FC03 (holding) or FC04 (input); writable registers
+# with FC06 / FC16. Addresses are 0-based protocol addresses. Space for 16
+# pads. 0x0000-0x0026 can be read in one request of 39 registers. Addresses
+# of pads that are not present read 0 and reject writes (ILLEGAL_DATA_ADDRESS);
+# addresses above 0x0026 answer ILLEGAL_DATA_ADDRESS. An invalid value written
+# answers SERVER_DEVICE_FAILURE. FC16 over the request block sets several
+# pads in one transaction.
+#
+#  Addr           Access  Name               Values
+#  0x0000-0x000F  R/W     Pad 1-16 request   0 = off, 1 = on (used in mode Auto)
+#  0x0010-0x001F  R       Pad 1-16 mode      0 = Disabled, 1 = Enabled, 2 = Auto (set in HA);
+#                                            expected relay = mode <= 1 ? mode : request
+#                                            (pads that are not present read 0 = Disabled)
+#  0x0020         R       Relay state        bit N-1 = relay of pad N on
+#  0x0021         R       Pad count          number of present pads
+#  0x0022         R       Status flags       bit0 HA API connected, bit1 WiFi connected,
+#                                            bit2 watchdog expired since the last request write
+#  0x0023         R       Watchdog timeout   seconds (set in HA)
+#  0x0024-0x0025  R       Uptime             seconds, U_DWORD (0x0024 high word, 0x0025 low)
+#  0x0026         R       Register map ver.  ${heater_register_map_version}
+#
+# Watchdog: if no request (read or write) of a present register reaches this
+# node for "Modbus timeout" seconds, all requests are cleared to 0 and bit2
+# of 0x0022 is set. Pads in Auto then stay off until the master writes
+# requests again. Requests are 0 after every boot. Enabled/Disabled pads
+# ignore requests and the watchdog.
+# ===========================================================================
+
+substitutions:
+  heater_register_map_version: '1'
+  heater_relay_on_spacing_ms: '1000'
+  # Every access to a present register feeds the master watchdog
+  heater_touch: "id(heater_last_request_ms) = millis(); id(heater_wd_expired) = false;"
+
+modbus:
+  - id: !extend modbus_server_${modbus_id}
+    send_wait_time: !remove    # Invalid option for server role (ESPHome PR #11969)
+    turnaround_time: !remove   # Invalid option for server role (ESPHome PR #11969)
+
+globals:
+  # Requests from the Modbus master, bit N-1 = pad N. Not restored: 0 after boot.
+  - id: heater_pad_req
+    type: uint16_t
+    restore_value: no
+    initial_value: "0"
+  # Relay states, bit N-1 = pad N (kept up to date by each pad's apply script)
+  - id: heater_relay_bits
+    type: uint16_t
+    restore_value: no
+    initial_value: "0"
+  # millis() when the last relay of this node switched on (relay on spacing)
+  - id: heater_relay_on_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  - id: heater_last_request_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  # No master request within the timeout (true until the first request)
+  - id: heater_wd_expired
+    type: bool
+    restore_value: no
+    initial_value: "true"
+  # Latched when the watchdog clears the requests; reset by the next request write
+  - id: heater_wd_tripped
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+modbus_server:
+  - id: heater_modbus_server
+    modbus_id: modbus_server_${modbus_id}
+    address: 15${heater_node_id} # max 255 (8bit)
+    # Registers of pads that are not present read 0 (no lambda, so they don't
+    # feed the watchdog); writes to them are rejected.
+    courtesy_response:
+      enabled: true
+      register_last_address: 0x0026
+      register_value: 0
+    # Pad registers (0x0000-0x001F) are added by heater_pad.yaml
+    registers:
+      - address: 0x0020
+        value_type: U_WORD
+        read_lambda: |-
+          ${heater_touch}
+          return id(heater_relay_bits);
+      - address: 0x0021
+        value_type: U_WORD
+        read_lambda: |-
+          ${heater_touch}
+          return ${heater_pad_count};
+      - address: 0x0022
+        value_type: U_WORD
+        read_lambda: |-
+          ${heater_touch}
+          const bool api_ok = api::global_api_server != nullptr && api::global_api_server->is_connected();
+          const bool wifi_ok = wifi::global_wifi_component != nullptr && wifi::global_wifi_component->is_connected();
+          return (api_ok ? 1 : 0) | (wifi_ok ? 2 : 0) | (id(heater_wd_tripped) ? 4 : 0);
+      - address: 0x0023
+        value_type: U_WORD
+        read_lambda: |-
+          ${heater_touch}
+          return (uint16_t) id(heater_modbus_timeout).state;
+      - address: 0x0024
+        value_type: U_DWORD
+        read_lambda: |-
+          ${heater_touch}
+          return (uint32_t) (millis_64() / 1000);
+      - address: 0x0026
+        value_type: U_WORD
+        read_lambda: |-
+          ${heater_touch}
+          return ${heater_register_map_version};
+
+number:
+  - platform: template
+    id: heater_modbus_timeout
+    name: "Modbus timeout"
+    icon: mdi:timer-alert-outline
+    entity_category: config
+    unit_of_measurement: "s"
+    mode: box
+    min_value: 10
+    max_value: 600
+    step: 1
+    initial_value: 60
+    optimistic: true
+    restore_value: true
+  # Max time a pad stays in mode Enabled before it returns to Auto; 0 = no limit
+  - platform: template
+    id: heater_enabled_limit
+    name: "Enabled time limit"
+    icon: mdi:timer-cog-outline
+    entity_category: config
+    unit_of_measurement: "min"
+    mode: slider
+    min_value: 0
+    max_value: 180
+    step: 30
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+
+binary_sensor:
+  - platform: template
+    name: "Modbus master"
+    id: heater_modbus_master
+    device_class: connectivity
+    entity_category: diagnostic
+    lambda: return !id(heater_wd_expired);
+
+interval:
+  # Master watchdog. The pads pick up the cleared requests in their own 1 s
+  # apply interval (heater_pad.yaml).
+  - interval: 1s
+    then:
+      - lambda: |-
+          if (!id(heater_wd_expired) &&
+              millis() - id(heater_last_request_ms) > (uint32_t) id(heater_modbus_timeout).state * 1000) {
+            id(heater_wd_expired) = true;
+            id(heater_wd_tripped) = true;
+            id(heater_pad_req) = 0;
+            ESP_LOGW("heater", "No Modbus request for %.0f s: requests cleared", id(heater_modbus_timeout).state);
+          }

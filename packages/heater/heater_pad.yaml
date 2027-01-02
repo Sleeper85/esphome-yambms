@@ -1,0 +1,167 @@
+# Updated : 2026.11.28
+# Version : 1.0.0
+# GitHub  : https://github.com/Sleeper85/esphome-yambms
+
+# YamBMS ( Yet another multi-BMS Merging Solution )
+
+# This YAML is free software: you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation, either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
+
+# One heater output (pad) of a heater node. Needs heater_node_modbus_server.yaml.
+# Register map: see heater_node_modbus_server.yaml.
+#
+# vars:
+#   pad_id:    1-16, request register = pad_id - 1, mode register = 0x10 + pad_id - 1
+#   pad_name:  entity name prefix, e.g. 'Out 1'
+#   pad_pin:   relay GPIO (active high)
+#
+# Mode (select, restored after reboot): Auto follows the Modbus request,
+# Enabled/Disabled force the relay. "Enabled time limit" > 0: an Enabled pad
+# returns to Auto after that time (counted from the last time Enabled was
+# selected, or from boot).
+#
+# Relays switch on one at a time, at least heater_relay_on_spacing_ms apart
+# (see heater_node_modbus_server.yaml); a delayed pad is retried every 100 ms.
+# Switching off is immediate.
+
+globals:
+  # millis() when the pad was last set to Enabled (for "Enabled time limit").
+  # Not restored: after a reboot the limit counts from boot.
+  - id: heater_pad${pad_id}_enabled_since_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: "0"
+  # Switch-on delayed by the relay on spacing, retried by the 100 ms interval
+  - id: heater_pad${pad_id}_on_pending
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+modbus_server:
+  - id: !extend heater_modbus_server
+    registers:
+      # request (R/W)
+      - address: ${pad_id | int - 1}
+        value_type: U_WORD
+        read_lambda: |-
+          ${heater_touch}
+          return (id(heater_pad_req) >> ${pad_id | int - 1}) & 1;
+        write_lambda: |-
+          ${heater_touch}
+          if (x > 1) return false;
+          id(heater_pad_req) = (id(heater_pad_req) & ~(1u << ${pad_id | int - 1})) | (x << ${pad_id | int - 1});
+          id(heater_wd_tripped) = false;
+          id(heater_pad${pad_id}_apply).execute();
+          return true;
+      # mode (R): 0 Disabled, 1 Enabled, 2 Auto
+      - address: ${16 + pad_id | int - 1}
+        value_type: U_WORD
+        read_lambda: |-
+          ${heater_touch}
+          auto i = id(heater_pad${pad_id}_mode).active_index();
+          if (!i.has_value()) return 0;
+          return *i == 0 ? 2 : *i == 1 ? 1 : 0;
+
+# Relay: internal, only the apply script switches it. HA sees the
+# "<pad> heating" binary sensor and sets the "<pad> mode" select.
+switch:
+  - platform: gpio
+    id: heater_pad${pad_id}_relay
+    name: "${pad_name} relay"
+    internal: true
+    pin: ${pad_pin}
+    restore_mode: ALWAYS_OFF
+
+select:
+  - platform: template
+    id: heater_pad${pad_id}_mode
+    name: "${pad_name} mode"
+    icon: mdi:heating-coil
+    options: ["Auto", "Enabled", "Disabled"]
+    initial_option: "Auto"
+    optimistic: true
+    restore_value: true
+    on_value:
+      - lambda: if (i == 1) id(heater_pad${pad_id}_enabled_since_ms) = millis();
+      - script.execute: heater_pad${pad_id}_apply
+
+binary_sensor:
+  - platform: template
+    name: "${pad_name} heating"
+    id: heater_pad${pad_id}_heating
+    device_class: heat
+    lambda: return id(heater_pad${pad_id}_relay).state;
+  # What the Modbus master requests, also while the pad is forced
+  - platform: template
+    name: "${pad_name} request"
+    id: heater_pad${pad_id}_request
+    entity_category: diagnostic
+    icon: mdi:swap-horizontal
+    lambda: return (id(heater_pad_req) >> ${pad_id | int - 1}) & 1;
+
+script:
+  # Relay = Enabled, or Auto with an active request and a live master
+  - id: heater_pad${pad_id}_apply
+    mode: queued
+    then:
+      - lambda: |-
+          const uint16_t bit = 1u << ${pad_id | int - 1};
+          const size_t mode = id(heater_pad${pad_id}_mode).active_index().value_or(2);  // unknown -> Disabled
+          const bool req = !id(heater_wd_expired) && (id(heater_pad_req) & bit);
+          const bool want = mode == 1 || (mode == 0 && req);
+          auto *relay = id(heater_pad${pad_id}_relay);
+          bool pending = false;
+          if (want != relay->state) {
+            // Relay on spacing: one relay switching on at a time (inrush current)
+            if (want && millis() - id(heater_relay_on_ms) < ${heater_relay_on_spacing_ms}u) {
+              pending = true;
+              if (!id(heater_pad${pad_id}_on_pending))
+                ESP_LOGD("heater", "${pad_name}: ON delayed (relay on spacing ${heater_relay_on_spacing_ms} ms)");
+            } else {
+              ESP_LOGI("heater", "${pad_name}: %s (mode %u, request %d, master %s)", want ? "ON" : "OFF",
+                       (unsigned) mode, (id(heater_pad_req) & bit) ? 1 : 0, id(heater_wd_expired) ? "lost" : "ok");
+              if (want) {
+                relay->turn_on();
+                id(heater_relay_on_ms) = millis();
+              } else {
+                relay->turn_off();
+              }
+            }
+          }
+          id(heater_pad${pad_id}_on_pending) = pending;
+          if (relay->state) id(heater_relay_bits) |= bit; else id(heater_relay_bits) &= ~bit;
+
+interval:
+  # Retries a switch-on delayed by the relay on spacing
+  - interval: 100ms
+    then:
+      - if:
+          condition:
+            lambda: return id(heater_pad${pad_id}_on_pending);
+          then:
+            - script.execute: heater_pad${pad_id}_apply
+  - interval: 1s
+    then:
+      # Enabled time limit: Enabled -> Auto once the limit has passed
+      - lambda: |-
+          const float limit = id(heater_enabled_limit).state;
+          if (std::isnan(limit) || limit < 1) return;
+          if (id(heater_pad${pad_id}_mode).active_index().value_or(2) != 1) return;
+          const uint32_t limit_min = (uint32_t) limit;
+          if (millis() - id(heater_pad${pad_id}_enabled_since_ms) < limit_min * 60000u) return;
+          ESP_LOGI("heater", "${pad_name}: Enabled for %u min, back to Auto", (unsigned) limit_min);
+          auto call = id(heater_pad${pad_id}_mode).make_call();
+          call.set_option("Auto");
+          call.perform();
+      # Picks up watchdog clears and keeps the relay state register current
+      - script.execute: heater_pad${pad_id}_apply
